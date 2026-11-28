@@ -14,6 +14,8 @@ import { useSearchParams } from "react-router-dom";
 import NormalSelect from "../../components/customInput/NormalSelect";
 import useDebouncer from "../../utils/hooks/useDebouncer";
 import CustomTable from "../../components/Table/CustomTable";
+import { getSalonRole, MANAGER, OWNER } from "../../utils/auth";
+import VisitReminderRecipients from "./VisitReminderRecipients";
 const backgroundColors = [
   "rgba(255, 99, 132, 0.8)",  // Red
   "rgba(54, 162, 235, 0.8)",  // Blue
@@ -798,6 +800,7 @@ const Dashboard = () => {
 
 
           </div>
+          {[OWNER, MANAGER].includes(getSalonRole()) && <VisitReminderRecipients />}
           <div className="col-span-full h-full  border shadow-graph bg-white rounded-[16px] p-5">
             <div>
               <h2 className="text-black  text-start text-xl 2xl:text-2xl leading-[28px] font-normal mb-5">Peek Booking Hours</h2>
