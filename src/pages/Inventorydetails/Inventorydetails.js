@@ -86,15 +86,13 @@ const Inventorydetails = ({ tab }) => {
   // my products states
 
   const inputFields = [
-
     {
       name: "brand",
-      label: "Select Brand"
+      label: "Select Brand",
     },
     {
       name: "type",
-      label: "Select Type"
-
+      label: "Select Type",
     },
   ];
 
@@ -170,7 +168,7 @@ const Inventorydetails = ({ tab }) => {
   const TypeData = [{ productType: "Retail" }, { productType: "Professional" }];
   // Add a state to store the product list
 
-  const addclick = (item) => { };
+  const addclick = (item) => {};
 
   const orderClick = (item) => {
     const product = cart?.find((elm) => item.itemId === elm.itemId);
@@ -192,8 +190,6 @@ const Inventorydetails = ({ tab }) => {
   };
 
   const shopKartClick = () => {
-
-
     setShowOrderPopup(true);
   };
 
@@ -246,7 +242,7 @@ const Inventorydetails = ({ tab }) => {
         setLoading(false);
         setNewMyProducts([]);
         setTotalMyProducts(0);
-      }
+      },
     );
   };
 
@@ -268,7 +264,7 @@ const Inventorydetails = ({ tab }) => {
       },
       (error) => {
         setLoading(false);
-      }
+      },
     );
   };
   // All products
@@ -296,15 +292,16 @@ const Inventorydetails = ({ tab }) => {
       (res) => {
         const prods = res?.products.length > 0 ? res?.products : [];
         const filterdProds = prods?.filter((elm) => {
-          const isAlreadyPresent = cart.find((item) => item.itemId === elm.itemId)
-          return !isAlreadyPresent
-
-        })
-        setCart((prev) => [...prev, ...filterdProds])
+          const isAlreadyPresent = cart.find(
+            (item) => item.itemId === elm.itemId,
+          );
+          return !isAlreadyPresent;
+        });
+        setCart((prev) => [...prev, ...filterdProds]);
       },
-      () => { }
+      () => {},
     );
-  }, [])
+  }, []);
   useEffect(() => {
     // Debounce function for API call
     if (tab === 1) {
@@ -337,7 +334,6 @@ const Inventorydetails = ({ tab }) => {
     setShowInventryModel(true);
   };
 
-
   const handleOpen = (id) => {
     setMyProductId(id);
     setShowMyProductPopup(true);
@@ -353,7 +349,7 @@ const Inventorydetails = ({ tab }) => {
     const worksheetData = [
       headers,
       ...transformedData.map((product) =>
-        headers.map((header) => product[header])
+        headers.map((header) => product[header]),
       ),
     ];
     const worksheet = XLSX.utils.aoa_to_sheet(worksheetData);
@@ -379,33 +375,47 @@ const Inventorydetails = ({ tab }) => {
       <div className=" rounded-[16px] border border-primaryGray p-5  ">
         <div className="flex flex-col md:flex-row items-start md:items-center mb-6 justify-between gap-3">
           <div className="flex items-center gap-5 flex-wrap">
-
-            <h2 className="text-black text-start  font-normal text-[22px] leading-[28px]">{tab === 0 ? "All" : "My"} Products</h2>
-            <span className="rounded-[16px] text-xs px-6 border border-gray2">{tab === 0 ? totalAllProducts || 0 : totalMyProducts || 0} Products</span>
+            <h2 className="text-black text-start  font-normal text-[22px] leading-[28px]">
+              {tab === 0 ? "All" : "My"} Products
+            </h2>
+            <span className="rounded-[16px] text-xs px-6 border border-gray2">
+              {tab === 0 ? totalAllProducts || 0 : totalMyProducts || 0}{" "}
+              Products
+            </span>
           </div>
           <div className="flex items-center gap-3 flex-wrap">
-
             <div className="relative flex items-center w-full sm:w-auto">
               <AiOutlineSearch className="absolute text-lg text-lightGray left-[10px]" />
               <NormalInput
                 name="name"
                 inputStyles={{
-                  'width': "280px",
+                  width: "280px",
                   maxWidth: "100%",
                   borderRadius: "16px",
                   padding: "5px 40px",
                   fontSize: "14px",
-                  borderColor: "#D9D9D9"
+                  borderColor: "#D9D9D9",
                 }}
-                value={tab == 1 ? myProductFilters["name"] : allProductFilters["name"]}
+                value={
+                  tab == 1
+                    ? myProductFilters["name"]
+                    : allProductFilters["name"]
+                }
                 placeholder="Search by Product Name"
                 onChange={handleChange}
               />
             </div>
-            <div onClick={() => setShowOrderPopup(true)} className="relative cursor-pointer ">
+            <div
+              onClick={() => setShowOrderPopup(true)}
+              className="relative cursor-pointer "
+            >
               <FaShoppingCart className="text-xl" />
-              {cart?.length > 0 && <span className="w-5 h-5 absolute -top-3 -right-2 rounded-full text-[10px] flex items-center justify-center bg-green-600 text-white"> {cart?.length > 9 ? "9+" : cart?.length}</span>}
-
+              {cart?.length > 0 && (
+                <span className="w-5 h-5 absolute -top-3 -right-2 rounded-full text-[10px] flex items-center justify-center bg-green-600 text-white">
+                  {" "}
+                  {cart?.length > 9 ? "9+" : cart?.length}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -417,26 +427,24 @@ const Inventorydetails = ({ tab }) => {
 
             return (
               <div className="flex flex-col gap-1 w-full sm:w-auto">
-
                 <NormalSelect
                   key={index}
                   label={label}
                   value={value}
                   inputStyles={{
-                    'width': "280px",
+                    width: "280px",
                     maxWidth: "100%",
                     borderRadius: "16px",
                     padding: "5px 40px",
                     fontSize: "14px",
-                    borderColor: "#D9D9D9"
+                    borderColor: "#D9D9D9",
                   }}
                   onChange={handleChange}
                   options={name === "brand" ? brandOptions : typeOptions}
                   name={name}
                 />
               </div>
-            )
-
+            );
           })}
           <button
             className="h-[36px] mt-4 w-[100px] bg-black rounded-[16px] flex items-center justify-center text-white text-sm"
@@ -466,7 +474,6 @@ const Inventorydetails = ({ tab }) => {
               handleOpen={handleOpen}
             />
           </div>
-
         ) : (
           <div className="w-full">
             <Table
