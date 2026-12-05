@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import Select from "react-select";
 import { quantityChoices } from "../../utils/productConsumption";
 
-const ServiceConsumption = ({ serviceName, rows = [], products, loading, error, onRetry, onChange, autoOpen, disabled }) => {
+const ServiceConsumption = ({ serviceName, rows = [], products, loading, error, onRetry, onChange, autoOpen, disabled, compact = false, quantityMultiplier = 1 }) => {
   const searchRef = useRef(null);
   useEffect(() => {
     if (autoOpen && !loading && !disabled) searchRef.current?.focus();
@@ -24,8 +24,8 @@ const ServiceConsumption = ({ serviceName, rows = [], products, loading, error, 
     onChange([...rows, { itemId: product.itemId, name: product.name, unit, sizeUsed }]);
   };
   return (
-    <div className="my-3 rounded-xl border border-purple-200 bg-white p-4 text-left text-gray-900">
-      <h3 className="font-semibold text-sm mb-3">Professional products used for {serviceName}</h3>
+    <div className={compact ? "mt-2 rounded-lg border border-lightGray bg-gray-50 p-3 text-left text-gray2" : "my-3 rounded-xl border border-purple-200 bg-white p-4 text-left text-gray-900"}>
+      <h3 className="font-semibold text-sm mb-3">Professional products used for {serviceName}{quantityMultiplier > 1 ? " (per service unit)" : ""}</h3>
       {error ? <p className="text-sm text-red-700" role="alert">{error} <button type="button" onClick={onRetry} disabled={disabled} className="underline font-semibold">Retry</button></p> : (
         <Select
           ref={searchRef}
@@ -36,7 +36,7 @@ const ServiceConsumption = ({ serviceName, rows = [], products, loading, error, 
           defaultMenuIsOpen={autoOpen}
           menuPortalTarget={typeof document !== "undefined" ? document.body : null}
           menuPosition="fixed" menuPlacement="auto"
-          styles={{ menuPortal: (base) => ({ ...base, zIndex: 10000 }), control: (base) => ({ ...base, minHeight: 42 }) }}
+          styles={{ menuPortal: (base) => ({ ...base, zIndex: 10000 }), control: (base) => ({ ...base, minHeight: compact ? 36 : 42, fontSize: compact ? 13 : 14, borderRadius: 8 }) }}
           noOptionsMessage={() => loading ? "Loading products…" : "No more professional products available"}
         />
       )}
@@ -57,6 +57,7 @@ const ServiceConsumption = ({ serviceName, rows = [], products, loading, error, 
                 {presets.map((q) => <option key={q} value={q} disabled={!!product && q > Number(product.totalSize)}>{q} {row.unit}</option>)}
               </select>
             </label>
+            {quantityMultiplier > 1 && <span className="text-xs font-medium text-gray2">{Math.round(Number(row.sizeUsed || 0) * quantityMultiplier * 1e6) / 1e6} {row.unit} for {quantityMultiplier} units</span>}
             <span className="text-xs text-gray-600">{product ? `${Number(product.totalSize) || 0} ${row.unit} available` : "Product unavailable"}</span>
             <button type="button" disabled={disabled} aria-label={`Remove ${row.name} from ${serviceName}`}
               onClick={() => onChange(rows.filter((_, i) => i !== index))} className="text-sm text-red-700 underline">Remove</button>

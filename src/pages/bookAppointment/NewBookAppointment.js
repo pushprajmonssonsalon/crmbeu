@@ -20,6 +20,9 @@ import {
   postApiData,
 } from "../../utils/services";
 import AddCustomerModal from "../../components/modals/AddCustomerModal";
+import ServiceConsumption from "../../components/ServiceConsumption";
+import useProfessionalProducts from "../../utils/hooks/useProfessionalProducts";
+import { isProfessionalProduct, validateConsumption } from "../../utils/productConsumption";
 import {
   CARD,
   CONTROL,
@@ -30,6 +33,7 @@ import {
   NONE,
   TotalsList,
   computeTotals,
+  genderCode,
   editLine,
   lineQty,
   membershipDiscount,
@@ -84,6 +88,9 @@ const cleanQuery = (q) => q.trim().replace(/[.*+?^${}()|[\]\\]/g, "");
 
 const NewBookAppointment = ({ onTabChange }) => {
   const membershipBookingKey = useRef(null);
+  const bookingInProgress = useRef(false);
+  const { products: professionalProducts, loading: consumptionLoading, error: consumptionError, refresh: refreshProfessionalProducts } = useProfessionalProducts();
+  const [activeConsumptionIndex, setActiveConsumptionIndex] = useState(null);
   const dispatch = useDispatch();
   const gstApplied = localStorage.getItem("gstApplied") === "true";
 
@@ -91,7 +98,7 @@ const NewBookAppointment = ({ onTabChange }) => {
   const cartServices = useSelector((s) => s.serviceAddReducer.serviceData) || NONE;
   const cartProducts = useSelector((s) => s.ProductAddReducer.ProductData) || NONE;
   const catalogueServices = parlorData?.services || NONE;
-  const catalogueProducts = parlorData?.products || NONE;
+  const catalogueProducts = (parlorData?.products || NONE).filter((product) => !isProfessionalProduct(product));
   // Past dates only while the owner has switched it on in Salon Details; the
   // backend enforces the same rule.
   const allowPastDates = parlorData?.allowPastAppointments === true;
@@ -190,13 +197,13 @@ const NewBookAppointment = ({ onTabChange }) => {
       name: user?.name || "",
       phoneNumber: user?.phoneNumber || "",
       email: user?.email || "",
-      gender: user?.gender === "M" ? "M" : "F",
+      gender: genderCode(user?.gender),
       gstNumber: user?.gstNumber || "",
       note: user?.note || "",
       dob: user?.dob,
       aniversary: user?.aniversary,
     });
-    setPickerGender(user?.gender === "M" ? "M" : "F");
+    setPickerGender(genderCode(user?.gender) || "F");
     setClientQuery("");
     setClientResults([]);
     setClientOpen(false);
@@ -400,6 +407,7 @@ const NewBookAppointment = ({ onTabChange }) => {
       return;
     }
     dispatch(serviceAdded(newServiceLine(s, pickerStaff)));
+    setActiveConsumptionIndex(cartServices.length);
   };
 
   const toggleProduct = (p) => {
@@ -413,8 +421,10 @@ const NewBookAppointment = ({ onTabChange }) => {
 
   // "Add again": the same item on a line of its own, so it can go to another
   // staff member. (productAdded would merge it into the existing line.)
-  const addServiceAgain = (s) =>
+  const addServiceAgain = (s) => {
     dispatch(newUpdateService([...cartServices, newServiceLine(s, pickerStaff)]));
+    setActiveConsumptionIndex(cartServices.length);
+  };
   const addProductAgain = (p) =>
     dispatch(updateProducts([...cartProducts, newProductLine(p, pickerStaff)]));
 
@@ -450,6 +460,7 @@ const NewBookAppointment = ({ onTabChange }) => {
 
   // ---- book ----
   const handleBook = () => {
+    if (bookingInProgress.current) return;
     if (membershipApplied && !membershipValid(activeMembership, date)) return toast.error("Membership expired. Remove it or choose a valid membership.");
     if (!client || !customerDetails.phoneNumber) {
       toast.error("Select a client first");
@@ -470,6 +481,13 @@ const NewBookAppointment = ({ onTabChange }) => {
       toast.error("Every item needs a staff and a price");
       return;
     }
+    const expandedServices = expandServicesForBooking(cartServices);
+    if (expandedServices.some((service) => service.productConsumption?.length)) {
+      if (consumptionLoading || consumptionError) return toast.error("Load professional inventory before booking with consumption.");
+      const validation = validateConsumption(expandedServices, professionalProducts);
+      if (validation) return toast.error(validation);
+    }
+    if (cartProducts.some(isProfessionalProduct)) return toast.error("Use professional products in service consumption, not retail sales.");
 
     const {
       serviceGst: gst,
@@ -483,7 +501,7 @@ const NewBookAppointment = ({ onTabChange }) => {
 
     const { name, phoneNumber, email, gender, gstNumber, note } = customerDetails;
     const data = {
-      services: expandServicesForBooking(cartServices),
+      services: expandedServices,
       customer: {
         name,
         phoneNumber,
@@ -517,6 +535,7 @@ const NewBookAppointment = ({ onTabChange }) => {
     };
 
     setLoading(true);
+    bookingInProgress.current = true;
     if (data.membershipCreditUsed > 0) {
       membershipBookingKey.current ||= uuid();
       data.bookingRequestId = membershipBookingKey.current;
@@ -525,14 +544,17 @@ const NewBookAppointment = ({ onTabChange }) => {
       "appointment/bookAppointmentFromCrm",
       data,
       (resp) => {
+        bookingInProgress.current = false;
         setLoading(false);
         if (!resp) return;
         toast.success("Appointment booked");
         membershipBookingKey.current = null;
           dispatch(removeAppointmentProductsData());
+        dispatch(fetchParlors());
         onTabChange?.(1);
       },
       (error) => {
+        bookingInProgress.current = false;
         setLoading(false);
         toast.error(error?.response?.data?.message || "Booking failed");
       }
@@ -742,6 +764,12 @@ const NewBookAppointment = ({ onTabChange }) => {
               showErrors={showErrors}
               onLineChange={onLineChange}
               onRemove={removeLine}
+              renderServiceDetails={(line, index) => <ServiceConsumption compact
+                serviceName={line.miniSubcategory || line.name} rows={line.productConsumption || []}
+                products={professionalProducts} loading={consumptionLoading} error={consumptionError}
+                onRetry={refreshProfessionalProducts} autoOpen={activeConsumptionIndex === index}
+                quantityMultiplier={lineQty(line)} disabled={loading}
+                onChange={(productConsumption) => dispatch(newUpdateService(cartServices.map((service, i) => i === index ? { ...service, productConsumption } : service)))} />}
             />
           </section>
 

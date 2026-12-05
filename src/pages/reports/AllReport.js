@@ -7,6 +7,7 @@ import Revenue from '../../components/revenue';
 import WeeklyReport from '../weeklyReport';
 import Employee from './Employee';
 import EmployeeReport from './EmployeeReport';
+import InventoryReport from '../inventoryReport/InventoryReport';
 
 const AllReport = () => {
     const [activeTab, setActiveTab] = useState(0);
@@ -22,6 +23,10 @@ const AllReport = () => {
       
         name:'Report',
         component:<Report />
+      },
+      {
+        name: 'Inventory Report',
+        component: <InventoryReport />
       },
       {
       
