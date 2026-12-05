@@ -1,18 +1,19 @@
 import Modal from "../modal/Modal";
 import CustomTable from "../Table/CustomTable";
+import { consumptionGroups } from "../../utils/productConsumption";
 
-const ViewServicesModal = ({ show, setShow, data, showQuantityModal = null }) => {
+const ViewServicesModal = ({ show, setShow, data }) => {
   return (
     <>
       {" "}
       <Modal show={show} setShow={setShow}>
-        <ChildComponent data={data} showQuantityModal={showQuantityModal} />
+        <ChildComponent data={data} />
       </Modal>
     </>
   );
 };
 
-const ChildComponent = ({ closeModal, data, modalRef, showQuantityModal = null }) => {
+const ChildComponent = ({ closeModal, data, modalRef }) => {
   // CRM service rows were written with a misspelled `satffName` for a long
   // time, so old appointments still carry it. Read both, and fall back to the
   // staff object when neither name was stored.
@@ -45,7 +46,7 @@ const ChildComponent = ({ closeModal, data, modalRef, showQuantityModal = null }
 
   const prodQuanCols = [
     { name: "Name", id: "name" },
-    { name: "Size", id: "sizeUsed" },
+    { name: "Quantity Used", id: "sizeUsed" },
     { name: "Unit", id: "unit" },
     { name: "Item Id", id: "itemId" },
 
@@ -55,8 +56,8 @@ const ChildComponent = ({ closeModal, data, modalRef, showQuantityModal = null }
   const tablesFields = [
     { heading: "Services", rows: data?.services, cols: cols },
     { heading: "Products", rows: data?.products, cols: prodCols },
-    { heading: "Product Used", rows: data?.productUsed, cols: prodQuanCols },
   ];
+  const groupedConsumption = consumptionGroups(data);
 
   return (
     <div className="relative m-auto p-4 w-full sm:w-[90%] lg:w-[80%] mx-auto h-full my-auto max-h-full">
@@ -95,9 +96,6 @@ const ChildComponent = ({ closeModal, data, modalRef, showQuantityModal = null }
         {/* Modal body */}
 
         <div className="p-4 max-h-[60vh] flex flex-col gap-2 overflow-y-auto md:p-5">
-          {showQuantityModal && <div className="text-xl flex items-center justify-end">
-            <button onClick={() => showQuantityModal(data?._id, data?.productUsed)} className="text-sm bg-ternary rounded-[16px] px-[27px] py-1 ">Edit Quantity Used</button>
-          </div>}
           {tablesFields.map((elm, idx) => {
             const { cols, rows, heading } = elm;
 
@@ -110,6 +108,17 @@ const ChildComponent = ({ closeModal, data, modalRef, showQuantityModal = null }
               </div> : null
             )
           })}
+          {groupedConsumption.length > 0 && <section className="mt-3">
+            <h3 className="font-medium my-2 text-black text-2xl">Professional Product Consumption</h3>
+            <div className="space-y-4">
+              {groupedConsumption.map((group) => <section key={group.key} className="rounded-xl border border-purple-200 bg-purple-50 p-3">
+                <h4 className="mb-3 text-base font-semibold text-gray-900">
+                  {group.serviceName ? `Service: ${group.serviceName}` : "Earlier consumption (service not recorded)"}
+                </h4>
+                <CustomTable columns={prodQuanCols} rows={group.rows} />
+              </section>)}
+            </div>
+          </section>}
         </div>
       </div>
     </div>

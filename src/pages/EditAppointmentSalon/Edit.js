@@ -9,12 +9,33 @@ import NormalInput from "../../components/customInput/NormalInput";
 import NormalSelect from "../../components/customInput/NormalSelect";
 import NormalRadio from "../../components/customInput/NormalRadio";
 import useDebouncer from "../../utils/hooks/useDebouncer";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
+import ServiceConsumption from "../../components/ServiceConsumption";
+import useProfessionalProducts from "../../utils/hooks/useProfessionalProducts";
+import { isProfessionalProduct, productsForConsumptionEdit, validateConsumption } from "../../utils/productConsumption";
+import { fetchParlors } from "../../redux/reducers";
+
+const emptyCustomerDetails = {
+  name: "", phoneNumber: "", email: "", gender: "",
+  "dob-date": "", "dob-month": "", "aniversary-date": "", "aniversary-month": "",
+  dob: "", aniversary: "", gstNumber: "", note: "",
+};
+const savedStaffRow = (item) => ({
+  ...item,
+  staffId: item?.staffId || "",
+  staffName: item?.staffName || item?.satffName || "",
+});
 
 const Edit = () => {
   const gstToken = localStorage.getItem("gstApplied");
   const gstApplied = (gstToken === "true")
   const { id } = useParams();
+  const dispatch = useDispatch();
+  const savingRef = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const [appointmentRefresh, setAppointmentRefresh] = useState(0);
+  const [activeConsumptionIndex, setActiveConsumptionIndex] = useState(null);
+  const { products: professionalProducts, loading: consumptionLoading, error: consumptionError, refresh: refreshProfessionalProducts } = useProfessionalProducts();
   //Staff data fiktering
   const serviceRef= useRef(null);
   const productRef= useRef(null);
@@ -22,7 +43,7 @@ const Edit = () => {
   const productContainerRef= useRef(null);
   const { parlorLoading, parlorData, parlorError } = useSelector((state) => state.parlorReducer);
   const parlorServices= parlorData?.services||[];
-  const parlorProducts=parlorData?.products||[];
+  const parlorProducts=(parlorData?.products||[]).filter((product) => !isProfessionalProduct(product));
 
    const [searchService,setSearchService]=useState("")
     const [searchServices,setSearchServices]=useState([])
@@ -38,20 +59,23 @@ const Edit = () => {
   const [appointmentDetails,setAppointmentDetails]=useState({})
   const [appointementProducts, setAppointmentProducts] = useState([]);
   const [addedAppointmentDetails, setAddedAppointmentDetails] = useState([]);
+  const editableProducts = useMemo(() => productsForConsumptionEdit(professionalProducts, appointmentDetails), [professionalProducts, appointmentDetails]);
+  const updateConsumption = (index, productConsumption) => {
+    setAddedAppointmentDetails((services) => services.map((service, i) => i === index ? { ...service, productConsumption } : service));
+  };
   const [membershipCreditUsed, setMembershipCreditUsed] = useState(0)
   const [userId, setUserId] = useState("")
-  const [customerDetails, setCustomerDetails] = useState({
-    name: "",
-    phoneNumber: "",
-    email: "",
-    gender: "F",
-    'dob-date': "",
-    'dob-month': "",
-    'aniversary-date': "",
-    'aniversary-month': "",
-    dob: '',
-    aniversary: '',
-  });
+  const [customerDetails, setCustomerDetails] = useState(emptyCustomerDetails);
+  const staffOptions = useMemo(() => {
+    const available = staffData.filter((staff) => staff.isActive);
+    [...addedAppointmentDetails, ...appointementProducts].forEach((row) => {
+      if (row.staffId && !available.some((staff) => String(staff._id) === String(row.staffId))) {
+        const previous = staffData.find((staff) => String(staff._id) === String(row.staffId));
+        available.push({ _id: row.staffId, name: row.staffName || previous?.name || "Previously assigned staff" });
+      }
+    });
+    return available;
+  }, [staffData, addedAppointmentDetails, appointementProducts]);
   const [serviceSelection, setServiceSelection] = useState({
     category: "",
     subCategory: "",
@@ -124,37 +148,45 @@ const Edit = () => {
   //   );
   // }, [serviceSelection.subCategory]);
 
-  const fetchAppointment=()=>{
+  useEffect(() => {
+    let cancelled = false;
+    setAppointmentDetails({});
+    setCustomerDetails(emptyCustomerDetails);
  getApiCall(
       `appointment/getSingleAppointmentDetails?id=${id}`,
       (resp) => {
+        if (cancelled) return;
+        const customer = resp.customer || {};
+        const savedGender = String(customer.gender || "").trim().toLowerCase();
+        setCustomerDetails({
+          ...emptyCustomerDetails,
+          ...customer,
+          gender: ["m", "male"].includes(savedGender) ? "M" : ["f", "female"].includes(savedGender) ? "F" : "",
+        });
         setAppointmentDetails(resp)
         setDiscount(resp?.discountPercentage || 0);
         setApplyDiscountPer(resp?.discountPercentage || 0);
         setAddedAppointmentDetails(
-          resp.services.map((item) => ({ ...item, staffId: item?.staffId || "", staffName: item?.staffName || item?.satffName || "" }))
+          (resp.services || []).map(savedStaffRow)
         );
         setIsMembershipApplied(parseInt(resp?.membershipCreditUsed) > 0 ? true : false);
-        setAppointmentProducts(resp.products);
+        setAppointmentProducts((resp.products || []).map(savedStaffRow));
         // setMembershipDetails(resp.customer.activeMembership)
         setMemberShipStatus(resp.membershipUsed);
         setActiveMemberShip(resp.userMembership)
-        setUserId(resp.customer._id);
-        setPhoneNumber(resp.customer.phoneNumber);
+        setUserId(customer._id || "");
+        setPhoneNumber(customer.phoneNumber || "");
 
         setMembershipCreditUsed(resp?.membershipCreditUsed || 0);
          setMembershipUsed(resp?.membershipCreditUsed>0);
         
       },
       (error) => {
-
+        if (!cancelled) toast.error("Could not load appointment details");
       }
     );
-  }
-  //single appointment api
-  useEffect(() => {
-    fetchAppointment()
-  }, []);
+    return () => { cancelled = true; };
+  }, [id, appointmentRefresh]);
 
 
   // staff get api
@@ -162,7 +194,7 @@ const Edit = () => {
     getApiCall(
       "owner/getStaff",
       (res) => {
-        setStaffData(res?.filter(elm => elm?.isActive));
+        setStaffData(res || []);
       },
       (error) => {
 
@@ -313,10 +345,14 @@ const matchesSearch =(searchTerm)=> {
       category: item?.category,
     subCategory: item?.subCategory,
     miniSubcategory: item.name,
+    productConsumption: [],
     price:isNaN(parseInt(item?.price))?1999:parseInt(item?.price),
   
     }
     setAddedAppointmentDetails([...addedAppointmentDetails, selected]);
+    setActiveConsumptionIndex(addedAppointmentDetails.length);
+    setShowSearchResults(false);
+    setSearchService("");
 
      toast.success("service added")
   };
@@ -752,8 +788,7 @@ const matchesSearch =(searchTerm)=> {
     return true
   }
   const handleBookAppointment = () => {
-    
-    
+    if (savingRef.current || !appointmentDetails?._id) return;
     const {serviceGst,serviceSubTotal,serviceTotal,updatedProducts,productGstTotal,productBaseAmountTotal,productTotal} =handleProductAndServiceGst(totalService,appointementProducts,appointmentDetails?.appointmentDate);
     const data = {
       services: addedAppointmentDetails,
@@ -777,19 +812,31 @@ const matchesSearch =(searchTerm)=> {
       discountPercentage: applyDisountPer,
     };
     if(!validate(updatedProducts))return 
+    if (addedAppointmentDetails.some((service) => service.productConsumption?.length)) {
+      if (consumptionLoading || consumptionError) return toast.error("Load professional inventory before saving consumption.");
+      const validation = validateConsumption(addedAppointmentDetails, editableProducts);
+      if (validation) return toast.error(validation);
+    }
+    savingRef.current = true;
+    setSaving(true);
 
     postApiData(
       `appointment/editAppointmentBookedFromCrm?id=${id}`,
       data,
       (resp) => {
+        savingRef.current = false;
+        setSaving(false);
         if (resp) {
-          toast.success("Appointment Booked SuccessFully");
+          toast.success("Appointment updated successfully");
+          dispatch(fetchParlors());
 
           navigate(`/?tab=${1}`);
         }
       },
       (error) => {
-
+        savingRef.current = false;
+        setSaving(false);
+        toast.error(error?.response?.data?.message || "Could not update appointment");
       }
     );
   };
@@ -845,7 +892,7 @@ const matchesSearch =(searchTerm)=> {
         toast.success("membership removed")
         
         await fetchActiveMembership()
-        fetchAppointment()
+        setAppointmentRefresh((version) => version + 1);
               setActiveMemberShip(null);
 
         membershipRef.current=false
@@ -927,7 +974,7 @@ const matchesSearch =(searchTerm)=> {
                       </td>
                       <td className="border-none text-sm 2xl:text-md text-ternaryGray font-normal">
                         <NormalSelect
-                          options={staffData?.map((elm) => ({
+                          options={staffOptions.map((elm) => ({
                             value: `${elm._id}-${elm.name}`,
                             name: elm.name
                           }))}
@@ -966,6 +1013,17 @@ const matchesSearch =(searchTerm)=> {
         </div>
 
 
+        {addedAppointmentDetails.length > 0 && <div className="mb-9">
+          {addedAppointmentDetails.map((service, index) => <ServiceConsumption
+            key={`${service._id || service.serviceId || "service"}-${index}`}
+            serviceName={service.miniSubcategory || service.name}
+            rows={service.productConsumption || []} products={editableProducts}
+            loading={consumptionLoading} error={consumptionError}
+            onRetry={refreshProfessionalProducts}
+            onChange={(rows) => updateConsumption(index, rows)}
+            autoOpen={activeConsumptionIndex === index} disabled={saving}
+          />)}
+        </div>}
         {/* service select */}
         <div className="rounded-[10px] bg-white shadow-tab border p-5 mb-9">
           <h2 className="font-normal text-start leading-[20px] mb-9   text-black text-[24px]">Select Service</h2>
@@ -1070,7 +1128,7 @@ const matchesSearch =(searchTerm)=> {
                             handleChange(e, index, "product")
                           } /></td>
                       <td className="border-none text-sm 2xl:text-md text-ternaryGray font-normal"> <NormalSelect
-                        options={staffData?.map((elm) => ({
+                        options={staffOptions.map((elm) => ({
                           value: `${elm._id}-${elm.name}`,
                           name: elm.name
                         }))}
@@ -1361,7 +1419,7 @@ const matchesSearch =(searchTerm)=> {
           </div>
           <div className="flex justify-end mt-12">
 
-            <button onClick={handleBookAppointment}
+            <button onClick={handleBookAppointment} disabled={saving}
               className="bg-black text-white rounded-[16px] w-full max-w-[250px] text-sm font-normal ">Update Appointment</button>
           </div>
         </div>

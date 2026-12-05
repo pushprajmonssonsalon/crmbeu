@@ -1,6 +1,6 @@
 import { membershipValid } from "../../utils/membershipValidity";
 import { v4 as uuid } from "uuid";
-import { useState, useRef, useMemo } from "react";
+import { Fragment, useState, useRef, useMemo } from "react";
 import "./BookAppointment.css";
 import { formatDateWOYear, formatValue, getApiCall, getBirthDayAndAnniversary, getDayOfToday, handleProductAndServiceGst, postApiData } from "../../utils/services";
 import { useEffect } from "react";
@@ -26,6 +26,9 @@ import NormalSelect from "../../components/customInput/NormalSelect";
 import AddCustomerModal from "../../components/modals/AddCustomerModal";
 import useDebouncer from "../../utils/hooks/useDebouncer";
 import { fetchParlors } from "../../redux/reducers";
+import ServiceConsumption from "../../components/ServiceConsumption";
+import { isProfessionalProduct, validateConsumption } from "../../utils/productConsumption";
+import useProfessionalProducts from "../../utils/hooks/useProfessionalProducts";
 const formatDate = (date) => {
   const day = date.getDate().toString().padStart(2, "0");
   const month = (date.getMonth() + 1).toString().padStart(2, "0"); // January is 0!
@@ -37,6 +40,9 @@ const BookAppointment = ({ onTabChange }) => {
   const gstToken = localStorage.getItem("gstApplied");
   const gstApplied = (gstToken === "true")
   const [loading, setLoading] = useState(false);
+  const bookingInProgress = useRef(false);
+  const { products: professionalProducts, loading: consumptionLoading, error: consumptionError, refresh: refreshProfessionalProducts } = useProfessionalProducts();
+  const [activeConsumptionIndex, setActiveConsumptionIndex] = useState(null);
   const serviceRef = useRef(null)
   const productRef = useRef(null)
   const customerRef = useRef(null)
@@ -47,7 +53,7 @@ const BookAppointment = ({ onTabChange }) => {
   const [showSearchResults, setShowSearchResults] = useState(false);
   const { parlorLoading, parlorData } = useSelector((state) => state.parlorReducer);
   const parlorServices = parlorData?.services || [];
-  const parlorProducts = parlorData?.products || [];
+  const parlorProducts = (parlorData?.products || []).filter((p) => !isProfessionalProduct(p));
   const [customerDetails, setCustomerDetails] = useState({
     name: "",
     phoneNumber: "",
@@ -87,6 +93,10 @@ const BookAppointment = ({ onTabChange }) => {
   const [showProdDropdown, setShowProdDropdown] = useState(false);
   const [showSearchProduct, setShowSearchProduct] = useState([]);
   const x = useSelector((store) => store.serviceAddReducer.serviceData);
+
+  const updateConsumption = (index, productConsumption) => {
+    dispatch(newUpdateService(x.map((service, i) => i === index ? { ...service, productConsumption } : service)));
+  };
 
   // useEffect(() => {
   //   setServices(x);
@@ -441,6 +451,7 @@ const BookAppointment = ({ onTabChange }) => {
   }
 
   const handldeBookAppointment = () => {
+    if (bookingInProgress.current) return;
     const { name,
       phoneNumber,
       email,
@@ -457,6 +468,12 @@ const BookAppointment = ({ onTabChange }) => {
     const { serviceGst, serviceSubTotal, serviceTotal, updatedProducts, productGstTotal, productBaseAmountTotal, productTotal } = handleProductAndServiceGst(payableAmount, productDataReducer, appointmentDetails?.date);
 
     if (!validate(updatedProducts)) return;
+    if (x.some((service) => service.productConsumption?.length)) {
+      if (consumptionLoading || consumptionError) return toast.error("Load professional inventory before booking with consumption.");
+      const consumptionValidation = validateConsumption(x, professionalProducts);
+      if (consumptionValidation) return toast.error(consumptionValidation);
+    }
+    if (updatedProducts.some(isProfessionalProduct)) return toast.error("Use professional products in service consumption, not retail sales.");
     const data = {
       services: x,
       customer: {
@@ -492,6 +509,7 @@ const BookAppointment = ({ onTabChange }) => {
       membershipId: activeMembership?._id,
     };
     setLoading(true)
+    bookingInProgress.current = true;
 
     if (data.membershipCreditUsed > 0) {
       membershipBookingKey.current ||= uuid();
@@ -501,17 +519,21 @@ const BookAppointment = ({ onTabChange }) => {
       "appointment/bookAppointmentFromCrm",
       data,
       (resp) => {
+        bookingInProgress.current = false;
+        setLoading(false);
         if (resp) {
           // alert("Appointment Booked Sucessfully");
           setLoading(false)
           toast.success("Appointment Booked Sucessfully");
           membershipBookingKey.current = null;
           dispatch(removeAppointmentProductsData());
+          dispatch(fetchParlors());
           onTabChange(1)
 
         }
       },
       (error) => {
+        bookingInProgress.current = false;
         setLoading(false)
         // alert(" Booking Status Failed");
         toast.error(error?.response?.data?.message || "Booking status failed!");
@@ -560,10 +582,14 @@ const BookAppointment = ({ onTabChange }) => {
       category: item?.category,
       subCategory: item?.subCategory,
       miniSubcategory: item.name,
+      productConsumption: [],
       price: isNaN(parseInt(item?.price)) ? 1999 : parseInt(item?.price),
 
     }
     dispatch(serviceAdded(selected));
+    setActiveConsumptionIndex(x.length);
+    setShowSearchResults(false);
+    setSearchService("");
     toast.success("service added")
   };
 
@@ -1191,7 +1217,8 @@ const BookAppointment = ({ onTabChange }) => {
                 </thead>
                 <tbody>
                   {x?.map((item, index) => (
-                    <tr key={index}>
+                    <Fragment key={`${item._id || item.serviceId || "service"}-${index}`}>
+                    <tr>
                       <td className="border-none text-sm 2xl:text-md text-gray2 font-normal">{index + 1}</td>
                       <td className="border-none text-sm 2xl:text-md text-gray2 font-normal">{item?.miniSubcategory}</td>
                       <td className="border-none text-sm 2xl:text-md text-ternaryGray font-normal">{item?.category}</td>
@@ -1223,6 +1250,15 @@ const BookAppointment = ({ onTabChange }) => {
                         />
                       </td>
                     </tr>
+                    <tr><td colSpan={fields.length} className="border-none">
+                      <ServiceConsumption serviceName={item.miniSubcategory || item.name}
+                        rows={item.productConsumption || []} products={professionalProducts}
+                        loading={consumptionLoading} error={consumptionError}
+                        onRetry={refreshProfessionalProducts}
+                        onChange={(rows) => updateConsumption(index, rows)}
+                        autoOpen={activeConsumptionIndex === index} disabled={loading} />
+                    </td></tr>
+                    </Fragment>
                   ))}
                 </tbody>
               </table>

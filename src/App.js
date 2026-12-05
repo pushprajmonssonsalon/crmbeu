@@ -80,16 +80,16 @@ const ReminderTriggers = () => {
 
         const royaltyDueDate = [];
 
-        data?.breakdown.forEach(element => {
+        data?.breakdown.forEach((element) => {
           royaltyDueDate.push(element.royaltyDueDate);
         });
-        const dueDateRoyalty = royaltyDueDate[0]?.split('T')[0]?.split('-')[2];
+        const dueDateRoyalty = royaltyDueDate[0]?.split("T")[0]?.split("-")[2];
         dispatch(
           setRoyaltyStatus({
             royaltyDue: Boolean(data?.royaltyDue),
             royaltyOverdue: Boolean(data?.royaltyOverdue),
             dueDateRoyalty: dueDateRoyalty,
-          })
+          }),
         );
       } catch (error) {
         console.error("Error fetching royalty status:", error);
@@ -145,7 +145,9 @@ function App() {
   const dispatch = useDispatch();
   const [showReminder, setShowReminder] = useState(false);
   const reminderTimerRef = useRef(null);
-  const { royaltyDue, royaltyOverdue } = useSelector((state) => state.royaltyReducer || {});
+  const { royaltyDue, royaltyOverdue } = useSelector(
+    (state) => state.royaltyReducer || {},
+  );
   useEffect(() => {
     const openReminderModal = () => {
       if (!royaltyDue || royaltyOverdue) return;
@@ -157,7 +159,11 @@ function App() {
       // start a delayed show; when the timer fires, ensure user is still on an allowed page
       reminderTimerRef.current = setTimeout(() => {
         reminderTimerRef.current = null;
-        if (window.location.pathname === "/royalties-check" || window.location.pathname === "/login") return;
+        if (
+          window.location.pathname === "/royalties-check" ||
+          window.location.pathname === "/login"
+        )
+          return;
         if (!canShowRoyaltyReminder()) return;
         recordRoyaltyReminderShown();
         setShowReminder(true);
@@ -183,7 +189,6 @@ function App() {
       }
     };
   }, [royaltyDue, royaltyOverdue]);
-
 
   useEffect(() => {
     if (!royaltyDue || royaltyOverdue) return undefined;
@@ -216,7 +221,12 @@ function App() {
     <BrowserRouter>
       <SessionWatcher />
       <ReminderTriggers />
-      <ReminderModal open={showReminder} onClose={() => { setShowReminder(false) }} />
+      <ReminderModal
+        open={showReminder}
+        onClose={() => {
+          setShowReminder(false);
+        }}
+      />
       <Toaster />
       <Routes>
         <Route path="/login" element={<Login />} />
@@ -226,10 +236,7 @@ function App() {
           element={<DistributerRoute Component={DistributerInventory} />}
         />
 
-        <Route
-          path="/"
-          element={<PrivateRoute Component={Appointment} />}
-        />
+        <Route path="/" element={<PrivateRoute Component={Appointment} />} />
         <Route
           path="/dashboard"
           element={<PrivateRoute Component={Dashboard} />}
@@ -255,7 +262,10 @@ function App() {
           path="/viewAppointment"
           element={<PrivateRoute Component={ViewAppointment} />}
         />
-        <Route path="/reports" element={<PrivateRoute Component={AllReport} />} />
+        <Route
+          path="/reports"
+          element={<PrivateRoute Component={AllReport} />}
+        />
         <Route
           path="/invoicewise"
           element={<PrivateRoute Component={InvoiceWise} />}
@@ -336,13 +346,14 @@ function App() {
           path="/sop/:id"
           element={<PrivateRoute Component={SopDetail} />}
         />
-        <Route
-          path="/sop"
-          element={<PrivateRoute Component={Sop} />}
-        />
+        <Route path="/sop" element={<PrivateRoute Component={Sop} />} />
         <Route
           path="/plans"
-          element={<Layout><Plans /></Layout>}
+          element={
+            <Layout>
+              <Plans />
+            </Layout>
+          }
         />
         <Route
           path="/notifications/:id"
