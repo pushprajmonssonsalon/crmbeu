@@ -18,6 +18,10 @@ export const GST_OPTIONS = [18, 5];
 // One shared empty list, so a missing cart or catalogue does not hand memos a
 // new array (and a recompute) on every render.
 export const NONE = [];
+export const genderCode = (value) => {
+  const gender = String(value || "").trim().toLowerCase();
+  return ["m", "male"].includes(gender) ? "M" : ["f", "female"].includes(gender) ? "F" : "";
+};
 
 // Catalogue services carry a uniqueCode; cart lines are spread from them, so
 // the same key identifies both.
@@ -54,6 +58,7 @@ export const newServiceLine = (s, staff) => ({
   miniSubcategory: s.name,
   price: toPrice(s.price),
   quantity: 1,
+  productConsumption: [],
   ...withStaff(staff),
 });
 export const newProductLine = (p, staff) => ({
@@ -209,6 +214,7 @@ export const CartItems = ({
   onLineChange,
   onRemove,
   onDuplicateService,
+  renderServiceDetails,
   servicesLocked = false,
   emptyHint = "Tick services or products below to add them here",
 }) => {
@@ -253,6 +259,7 @@ export const CartItems = ({
             onRemove={() => onRemove("service", index)}
             onDuplicate={onDuplicateService && (() => onDuplicateService(index))}
             onSplit={() => setSplitIndex(index)}
+            details={renderServiceDetails?.(line, index)}
           />
         ))}
         {products.map((line, index) => (
@@ -295,6 +302,7 @@ const CartRow = ({
   onRemove,
   onDuplicate,
   onSplit,
+  details,
 }) => {
   const isService = kind === "service";
   const perRowUnit = isService && onDuplicate;
@@ -440,6 +448,7 @@ const CartRow = ({
       >
         {rupees(lineTotal)}
       </p>
+      {details && <div className="col-span-6 min-w-0 md:order-last md:col-span-full">{details}</div>}
     </li>
   );
 };

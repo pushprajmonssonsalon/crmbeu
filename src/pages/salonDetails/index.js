@@ -3,10 +3,10 @@ import { getApiCall, postApiData } from "../../utils/services";
 import AWS from "aws-sdk";
 import toast from "react-hot-toast";
 import { MdCancel } from "react-icons/md";
-import axios from 'axios';
+import axios from "axios";
 import ConfirmDialog from "../../components/modals/ConfirmDialog";
-import NormalInput from '../../components/customInput/NormalInput';
-import { isSalonOwner } from '../../utils/auth';
+import NormalInput from "../../components/customInput/NormalInput";
+import { isSalonOwner } from "../../utils/auth";
 const s3 = new AWS.S3({
   accessKeyId: process.env.REACT_APP_AWS_ACCESS_KEY,
   secretAccessKey: process.env.REACT_APP_AWS_SECRET_KEY,
@@ -14,12 +14,12 @@ const s3 = new AWS.S3({
 });
 
 const SalonDeatils = () => {
-  const [editParlorDetails,setEditParlorDetails] = useState({})
-  const [parlorLoaded, setParlorLoaded] = useState(false)
-  const [savingCashback, setSavingCashback] = useState(false)
+  const [editParlorDetails, setEditParlorDetails] = useState({});
+  const [parlorLoaded, setParlorLoaded] = useState(false);
+  const [savingCashback, setSavingCashback] = useState(false);
   const [confirmShare, setConfirmShare] = useState(false);
   const [savingShare, setSavingShare] = useState(false);
-  const [savingBooking, setSavingBooking] = useState(false)
+  const [savingBooking, setSavingBooking] = useState(false);
   const token = localStorage.getItem("token");
   const handleFileChange = async (e) => {
     let imageData = e.target.files[0];
@@ -33,9 +33,9 @@ const SalonDeatils = () => {
       // });
 
       // if (response.ok) {
-      //
+      //https://crm.smartsalon.in
       //   // alert('Image uploaded successfully');
-      //   setImageKey(imageData.name);
+      // https://crm.smartsalon.inta.name);
       // } else {
       //   alert('Failed to upload image');
       // }
@@ -140,17 +140,22 @@ const SalonDeatils = () => {
     );
   };
 
-  const saveMembershipShare = membershipShareEnabled => {
+  const saveMembershipShare = (membershipShareEnabled) => {
     setConfirmShare(false);
     setSavingShare(true);
-    postApiData("parlor/updateMembershipShare", { membershipShareEnabled }, () => {
-      setEditParlorDetails(prev => ({ ...prev, membershipShareEnabled }));
-      setSavingShare(false);
-      toast.success("Membership share setting saved");
-    }, () => {
-      setSavingShare(false);
-      toast.error("Could not save membership share setting");
-    });
+    postApiData(
+      "parlor/updateMembershipShare",
+      { membershipShareEnabled },
+      () => {
+        setEditParlorDetails((prev) => ({ ...prev, membershipShareEnabled }));
+        setSavingShare(false);
+        toast.success("Membership share setting saved");
+      },
+      () => {
+        setSavingShare(false);
+        toast.error("Could not save membership share setting");
+      },
+    );
   };
 
   // Owner only (the backend re-checks). Earn rate is a percent 0-100 and
@@ -158,11 +163,17 @@ const SalonDeatils = () => {
   const handleCashbackSubmit = () => {
     const { cashbackPercentage, cashbackValidity } = editParlorDetails;
     // Number("") is 0, so a cleared field must be caught before converting.
-    const isBlank = (value) => value === undefined || value === null || String(value).trim() === "";
+    const isBlank = (value) =>
+      value === undefined || value === null || String(value).trim() === "";
     const pct = Number(cashbackPercentage);
     const months = Number(cashbackValidity);
 
-    if (isBlank(cashbackPercentage) || !Number.isFinite(pct) || pct < 0 || pct > 100) {
+    if (
+      isBlank(cashbackPercentage) ||
+      !Number.isFinite(pct) ||
+      pct < 0 ||
+      pct > 100
+    ) {
       toast.error("Enter a cashback percentage between 0 and 100");
       return;
     }
@@ -185,10 +196,8 @@ const SalonDeatils = () => {
       },
       (error) => {
         setSavingCashback(false);
-        toast.error(
-          error?.response?.data?.message || "Something went wrong!"
-        );
-      }
+        toast.error(error?.response?.data?.message || "Something went wrong!");
+      },
     );
   };
 
@@ -198,17 +207,17 @@ const SalonDeatils = () => {
     setSavingBooking(true);
     postApiData(
       "parlor/updateBookingSettings",
-      { allowPastAppointments: editParlorDetails.allowPastAppointments === true },
+      {
+        allowPastAppointments: editParlorDetails.allowPastAppointments === true,
+      },
       () => {
         setSavingBooking(false);
         toast.success("Booking settings updated!");
       },
       (error) => {
         setSavingBooking(false);
-        toast.error(
-          error?.response?.data?.message || "Something went wrong!"
-        );
-      }
+        toast.error(error?.response?.data?.message || "Something went wrong!");
+      },
     );
   };
 
@@ -365,12 +374,22 @@ const SalonDeatils = () => {
       {isSalonOwner() && (
         <>
           <label className="mt-8 flex items-center gap-3 rounded-[16px] border border-primaryGray p-5">
-            <input type="checkbox" className="w-5 h-5 accent-black"
+            <input
+              type="checkbox"
+              className="w-5 h-5 accent-black"
               checked={editParlorDetails.membershipShareEnabled === true}
               disabled={!parlorLoaded || savingShare}
-              onChange={e => e.target.checked ? setConfirmShare(true) : saveMembershipShare(false)} />
-            <span>Calculate staff service credit using membership purchase value
-              <small className="block text-gray-500">Applies when a new bill is finalized.</small>
+              onChange={(e) =>
+                e.target.checked
+                  ? setConfirmShare(true)
+                  : saveMembershipShare(false)
+              }
+            />
+            <span>
+              Calculate staff service credit using membership purchase value
+              <small className="block text-gray-500">
+                Applies when a new bill is finalized.
+              </small>
             </span>
           </label>
           <ConfirmDialog
@@ -400,7 +419,10 @@ const SalonDeatils = () => {
                   }))
                 }
               />
-              <label htmlFor="isCashback" className="font-bold text-md cursor-pointer">
+              <label
+                htmlFor="isCashback"
+                className="font-bold text-md cursor-pointer"
+              >
                 Customers earn cashback at this salon
               </label>
             </div>
@@ -411,9 +433,9 @@ const SalonDeatils = () => {
                 min={0}
                 name="cashbackPercentage"
                 label="Cashback percentage (%)"
-                lableStyles={{ fontWeight: '400', fontSize: '16px' }}
+                lableStyles={{ fontWeight: "400", fontSize: "16px" }}
                 placeholder="e.g. 5 or 10"
-                value={editParlorDetails.cashbackPercentage ?? ''}
+                value={editParlorDetails.cashbackPercentage ?? ""}
                 onChange={handleChange}
                 disabled={!parlorLoaded}
               />
@@ -422,9 +444,9 @@ const SalonDeatils = () => {
                 min={0}
                 name="cashbackValidity"
                 label="Validity (months, 0 = never expires)"
-                lableStyles={{ fontWeight: '400', fontSize: '16px' }}
+                lableStyles={{ fontWeight: "400", fontSize: "16px" }}
                 placeholder="e.g. 1 or 2"
-                value={editParlorDetails.cashbackValidity ?? ''}
+                value={editParlorDetails.cashbackValidity ?? ""}
                 onChange={handleChange}
                 disabled={!parlorLoaded}
               />
@@ -433,8 +455,8 @@ const SalonDeatils = () => {
             <p className="text-sm text-gray-500 mt-3">
               Customers earn this percentage of the service total back as
               cashback on both CRM bills and app bookings, usable only at this
-              salon. Cashback earned expires after the set number of months.
-              If you untick earning, customers stop earning new cashback but can
+              salon. Cashback earned expires after the set number of months. If
+              you untick earning, customers stop earning new cashback but can
               still use the cashback they already have until it expires.
             </p>
 
@@ -467,17 +489,20 @@ const SalonDeatils = () => {
                   }))
                 }
               />
-              <label htmlFor="allowPastAppointments" className="font-bold text-md cursor-pointer">
+              <label
+                htmlFor="allowPastAppointments"
+                className="font-bold text-md cursor-pointer"
+              >
                 Allow booking appointments on past dates
               </label>
             </div>
 
             <p className="text-sm text-gray-500 mt-3">
               When ticked, anyone booking in the CRM can pick a date before
-              today, e.g. to enter a bill that was missed. Those bills count
-              in the reports, GST and staff totals for the date picked, so a
-              day or month you have already closed can change. Turn it off
-              again once the missed bills are entered.
+              today, e.g. to enter a bill that was missed. Those bills count in
+              the reports, GST and staff totals for the date picked, so a day or
+              month you have already closed can change. Turn it off again once
+              the missed bills are entered.
             </p>
 
             <div className="flex mt-5 items-center justify-end">

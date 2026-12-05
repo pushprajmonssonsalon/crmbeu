@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Modal from "react-modal";
 import toast from "react-hot-toast";
+import { consumptionGroups } from "../../utils/productConsumption";
 import {
   formatDateToFull,
   formatValue,
@@ -18,6 +19,18 @@ const labelClass = "text-xs uppercase tracking-wide text-gray-500";
 // CRM service rows show `miniSubcategory || name`; edit whichever one the bill
 // actually prints.
 const nameKeyFor = (row) => (row?.miniSubcategory ? "miniSubcategory" : "name");
+
+const ConsumptionSummary = ({ rows, label }) => (
+  <section aria-label={label} className="rounded-lg border border-lightGray bg-gray-50 p-3 text-gray-900">
+    <h3 className="mb-2 text-left text-sm font-semibold">Professional products consumed</h3>
+    <ul className="space-y-2 text-sm">
+      {rows.map((product, index) => <li key={`${product.itemId}-${index}`} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <span className="min-w-0 break-words">{product.name}</span>
+        <span className="whitespace-nowrap font-medium">{product.sizeUsed} {product.unit}</span>
+      </li>)}
+    </ul>
+  </section>
+);
 
 // appointmentDate holds the salon's wall-clock time labelled UTC (a 3 PM
 // booking is "...T15:00:00.000Z"), the same way BookAppointment builds it, so
@@ -79,6 +92,7 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
   }, [isOpen]);
 
   if (!appointment) return null;
+  const unassignedConsumption = consumptionGroups({ ...appointment, services }).find((group) => group.key === "unassigned");
 
   // Active staff, plus whoever is already on the bill so the pick still shows
   // even if that person has since been switched off.
@@ -302,9 +316,17 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
                 onChange={(e) => updateService(i, { price: e.target.value })}
               />
             </label>
+            {row.productConsumption?.length > 0 && <div className="sm:col-span-3">
+              <ConsumptionSummary rows={row.productConsumption} label={`Products consumed for ${row[row.nameKey] || `Service ${i + 1}`}`} />
+            </div>}
           </div>
         ))}
       </div>
+
+      {unassignedConsumption && <div className="mb-6">
+        <h2 className="mb-2 text-left text-base font-semibold text-black">Earlier consumption (service not recorded)</h2>
+        <ConsumptionSummary rows={unassignedConsumption.rows} label="Earlier consumption without a recorded service" />
+      </div>}
 
       {products.length > 0 && (
         <>

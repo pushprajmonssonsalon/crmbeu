@@ -1,5 +1,5 @@
 import { membershipValid } from "../../utils/membershipValidity";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate, useParams } from "react-router";
 import moment from "moment";
@@ -7,6 +7,9 @@ import { toast } from "react-hot-toast";
 import { MdArrowBack, MdLockOutline } from "react-icons/md";
 import { fetchParlors } from "../../redux/reducers";
 import { getApiCall, handleProductAndServiceGst, postApiData } from "../../utils/services";
+import ServiceConsumption from "../../components/ServiceConsumption";
+import useProfessionalProducts from "../../utils/hooks/useProfessionalProducts";
+import { isProfessionalProduct, productsForConsumptionEdit, validateConsumption } from "../../utils/productConsumption";
 import {
   CARD,
   CONTROL,
@@ -17,6 +20,7 @@ import {
   NONE,
   TotalsList,
   computeTotals,
+  genderCode,
   editLine,
   membershipDiscount,
   productKey,
@@ -46,13 +50,17 @@ const EditAppointment = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const dispatch = useDispatch();
+  const savingInProgress = useRef(false);
+  const { products: professionalProducts, loading: consumptionLoading, error: consumptionError, refresh: refreshProfessionalProducts } = useProfessionalProducts();
+  const [activeConsumptionIndex, setActiveConsumptionIndex] = useState(null);
   const gstApplied = localStorage.getItem("gstApplied") === "true";
 
   const { parlorLoading, parlorData } = useSelector((s) => s.parlorReducer);
   const catalogueServices = parlorData?.services || NONE;
-  const catalogueProducts = parlorData?.products || NONE;
+  const catalogueProducts = (parlorData?.products || NONE).filter((product) => !isProfessionalProduct(product));
 
   const [appointment, setAppointment] = useState(null);
+  const editableProducts = useMemo(() => productsForConsumptionEdit(professionalProducts, appointment), [professionalProducts, appointment]);
   const [loadFailed, setLoadFailed] = useState(false);
   const [services, setServices] = useState([]);
   const [products, setProducts] = useState([]);
@@ -102,12 +110,12 @@ const EditAppointment = () => {
         );
         // Lines from before GST picks existed have none; show the default the
         // GST box would display anyway.
-        setProducts((resp.products || []).map((p) => ({ ...p, gst: p?.gst || 18 })));
+        setProducts((resp.products || []).map((p) => ({ ...p, staffId: p?.staffId || "", staffName: p?.staffName || p?.satffName || "", gst: p?.gst || 18 })));
         setDiscount(resp.discountPercentage || 0);
         setMembershipApplied(!!resp.membershipUsed);
         setActiveMembership(resp.userMembership || {});
         setStoredCredit(Number(resp.membershipCreditUsed) || 0);
-        setPickerGender(resp.customer?.gender === "M" ? "M" : "F");
+        setPickerGender(genderCode(resp.customer?.gender) || "F");
       },
       () => setLoadFailed(true)
     );
@@ -202,6 +210,7 @@ const EditAppointment = () => {
       return;
     }
     setServices((prev) => [...prev, newServiceLine(s, pickerStaff)]);
+    setActiveConsumptionIndex(services.length);
   };
 
   const toggleProduct = (p) => {
@@ -214,7 +223,10 @@ const EditAppointment = () => {
   };
 
   // "Add again" in the picker: one more row of the item, for its own staff.
-  const addServiceAgain = (s) => setServices((prev) => [...prev, newServiceLine(s, pickerStaff)]);
+  const addServiceAgain = (s) => {
+    setServices((prev) => [...prev, newServiceLine(s, pickerStaff)]);
+    setActiveConsumptionIndex(services.length);
+  };
   const addProductAgain = (p) => setProducts((prev) => [...prev, newProductLine(p, pickerStaff)]);
 
   // Picking a staff member also fills every row that has none yet.
@@ -240,14 +252,17 @@ const EditAppointment = () => {
 
   // Another unit of the same service right under it, same staff to start
   // with; the copy is a new line, so it does not keep the original's _id.
-  const duplicateService = (index) =>
+  const duplicateService = (index) => {
     setServices((prev) => {
       const { _id, ...copy } = prev[index];
       return [...prev.slice(0, index + 1), { ...copy, quantity: 1 }, ...prev.slice(index + 1)];
     });
+    setActiveConsumptionIndex(index + 1);
+  };
 
   // ---- save ----
   const handleUpdate = () => {
+    if (savingInProgress.current || !appointment) return;
     if (services.length + products.length === 0) {
       toast.error("Add at least one service or product");
       return;
@@ -259,6 +274,12 @@ const EditAppointment = () => {
       return;
     }
 
+    if (services.some((service) => service.productConsumption?.length)) {
+      if (consumptionLoading || consumptionError) return toast.error("Load professional inventory before saving consumption.");
+      const validation = validateConsumption(services, editableProducts);
+      if (validation) return toast.error(validation);
+    }
+    if (products.some(isProfessionalProduct)) return toast.error("Use professional products in service consumption, not retail sales.");
     const {
       serviceGst,
       serviceSubTotal,
@@ -289,16 +310,20 @@ const EditAppointment = () => {
     };
 
     setSaving(true);
+    savingInProgress.current = true;
     postApiData(
       `appointment/editAppointmentBookedFromCrm?id=${id}`,
       data,
       (resp) => {
+        savingInProgress.current = false;
         setSaving(false);
         if (!resp) return;
         toast.success("Appointment updated");
+        dispatch(fetchParlors());
         navigate("/?tab=1");
       },
       (error) => {
+        savingInProgress.current = false;
         setSaving(false);
         toast.error(error?.response?.data?.message || "Could not update the appointment");
       }
@@ -360,7 +385,7 @@ const EditAppointment = () => {
               <p className="mt-0.5 text-sm text-secondary">
                 {appointment.appointmentDate &&
                   moment.utc(appointment.appointmentDate).format("ddd, D MMM YYYY · h:mm A")}
-                {customer.gender && ` · ${customer.gender === "M" ? "Male" : "Female"}`}
+                {genderCode(customer.gender) && ` · ${genderCode(customer.gender) === "M" ? "Male" : "Female"}`}
                 {memberships.length > 0 && (
                   <span className="ml-2 rounded bg-secondaryGreen/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-secondaryGreen">
                     Member
@@ -403,6 +428,11 @@ const EditAppointment = () => {
               onRemove={removeLine}
               onDuplicateService={duplicateService}
               servicesLocked={creditLocked}
+              renderServiceDetails={(line, index) => <ServiceConsumption compact
+                serviceName={line.miniSubcategory || line.name} rows={line.productConsumption || []}
+                products={editableProducts} loading={consumptionLoading} error={consumptionError}
+                onRetry={refreshProfessionalProducts} autoOpen={activeConsumptionIndex === index} disabled={saving}
+                onChange={(productConsumption) => setServices((previous) => previous.map((service, i) => i === index ? { ...service, productConsumption } : service))} />}
             />
           </section>
 
