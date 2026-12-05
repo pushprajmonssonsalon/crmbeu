@@ -1,6 +1,7 @@
 const puppeteer = require('D:/Work/saloncartappbackend/node_modules/puppeteer');
 const path = require('path');
 const billReports = process.argv.includes('--bill-reports');
+const previewUrl = process.env.UI_PREVIEW_URL || 'http://127.0.0.1:3000';
 const staff = { _id: 'staff-demo', name: 'Demo stylist', isActive: true };
 const product = { itemId: 7, name: 'Professional colour cream', brand: 'Salon range', type: 'Professional', unit: 'ml', totalSize: 500, stockQuantity: 1 };
 const service = { uniqueCode: 'colour', name: 'Hair colour', miniSubcategory: 'Hair colour', category: 'Hair', subCategory: 'Colour', gender: 'M', price: 500, quantity: 1, staffId: staff._id, staffName: staff.name };
@@ -43,10 +44,10 @@ const salon = { _id: 'salon-demo', name: 'Demo salon', address: 'Demo address', 
       localStorage.setItem('userType', 'salon');
       localStorage.setItem('gstApplied', 'false');
     });
-    await page.goto('http://127.0.0.1:3000/', { waitUntil: 'networkidle2' });
+    await page.goto(previewUrl + '/', { waitUntil: 'networkidle2' });
     await page.waitForFunction(() => document.body.innerText.includes('Search') || document.querySelector('input[placeholder="Search by phone or name"]'));
     if (billReports) {
-      await page.goto('http://127.0.0.1:3000/?tab=1', { waitUntil: 'networkidle2' });
+      await page.goto(previewUrl + '/?tab=1', { waitUntil: 'networkidle2' });
       await page.waitForSelector('[aria-label="Edit bill"]');
       await page.click('[aria-label="Edit bill"]');
       await page.waitForSelector('[aria-label="Products consumed for Hair colour"]');
@@ -55,18 +56,18 @@ const salon = { _id: 'salon-demo', name: 'Demo salon', address: 'Demo address', 
       await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
       await page.screenshot({ path: path.join(__dirname, 'edit-bill-consumption-mobile.png'), fullPage: true });
       await page.setViewport({ width: 1440, height: 1000 });
-      await page.goto('http://127.0.0.1:3000/reports?tab=1', { waitUntil: 'networkidle2' });
+      await page.goto(previewUrl + '/reports?tab=1', { waitUntil: 'networkidle2' });
       await page.waitForFunction(() => [...document.querySelectorAll('h2')].some((node) => node.textContent.trim() === 'Inventory Report'));
       const reportTabs = await page.evaluate(() => [...document.querySelectorAll('button')].map((node) => node.textContent.trim()).filter((text) => ['Report','Inventory Report','Employee Report','Invoice Wise Report','Category Wise Report','Revenue','Weekly Report','Employee Overview'].includes(text)));
       await page.screenshot({ path: path.join(__dirname, 'reports-inventory-tab.png'), fullPage: true });
-      await page.goto('http://127.0.0.1:3000/inventory', { waitUntil: 'networkidle2' });
+      await page.goto(previewUrl + '/inventory', { waitUntil: 'networkidle2' });
       const inventoryReportButton = await page.evaluate(() => [...document.querySelectorAll('button')].some((node) => node.textContent.trim() === 'Inventory Report'));
       console.log(JSON.stringify({ consumed, reportTabs, inventoryReportButton, runtimeErrors: errors, liveApiRequests: 0 }));
       if (errors.length || consumed.editableControls || !consumed.text.includes('30 ml') || reportTabs[0] !== 'Report' || reportTabs[1] !== 'Inventory Report' || inventoryReportButton) process.exitCode = 1;
       return;
     }
     // Check the routed edit page, using only intercepted demo data.
-    await page.goto('http://127.0.0.1:3000/viewAppoinment/appointment-demo', { waitUntil: 'networkidle2' });
+    await page.goto(previewUrl + '/viewAppoinment/appointment-demo', { waitUntil: 'networkidle2' });
     await page.waitForSelector('[aria-label="Quantity of Professional colour cream for Hair colour"]');
     await page.screenshot({ path: path.join(__dirname, 'new-edit-desktop.png'), fullPage: true });
     const desktop = await page.evaluate(() => ({ width: innerWidth, contentWidth: document.documentElement.scrollWidth, consumptionControls: document.querySelectorAll('[aria-label^="Products consumed for"]').length, savedQuantity: document.querySelector('[aria-label^="Quantity of Professional"]').value,
@@ -75,7 +76,7 @@ const salon = { _id: 'salon-demo', name: 'Demo salon', address: 'Demo address', 
     await page.screenshot({ path: path.join(__dirname, 'new-edit-mobile.png'), fullPage: true });
     const mobile = await page.evaluate(() => ({ width: innerWidth, contentWidth: document.documentElement.scrollWidth }));
     await page.setViewport({ width: 1440, height: 1000 });
-    await page.goto('http://127.0.0.1:3000/', { waitUntil: 'networkidle2' });
+    await page.goto(previewUrl + '/', { waitUntil: 'networkidle2' });
     await page.type('input[placeholder="Search by phone or name"]', '9999');
     await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.textContent.includes('Demo client')));
     await page.evaluate(() => [...document.querySelectorAll('button')].find((button) => button.textContent.includes('Demo client')).click());
