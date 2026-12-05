@@ -1,61 +1,56 @@
-import React, { useState } from 'react';
-import { useDispatch } from 'react-redux';
-import { useNavigate } from 'react-router';
-import axios from 'axios';
+import React, { useState } from "react";
+import { useDispatch } from "react-redux";
+import { useNavigate } from "react-router";
+import axios from "axios";
 
 const NewLogin = () => {
-    const [mobileNumber, setMobileNumber] = useState("");
-    const [password, setPassword] = useState("");
-    const dispatch = useDispatch();
-    const [showPassword, setShowPassword] = useState(false);
-    const navigate = useNavigate();
-    const togglePasswordVisibility = () => {
-        setShowPassword(!showPassword);
-      };
+  const [mobileNumber, setMobileNumber] = useState("");
+  const [password, setPassword] = useState("");
+  const dispatch = useDispatch();
+  const [showPassword, setShowPassword] = useState(false);
+  const navigate = useNavigate();
+  const togglePasswordVisibility = () => {
+    setShowPassword(!showPassword);
+  };
 
-    // const handleLogin=()=>{
-    //     const data = {
-    //         userName: mobileNumber,
-    //         password: password,
-    //       };
-    //     postApiData(
-    //         "parlor/login",
-    //         data,
-    //         (resp) => {
-    //           if(resp){
-    //             
-    //             localStorage.setItem("token",resp?.data?.data);
-    //             navigate("/");
-    //             
-    //           }
-    //         //   
-    //         },
-    //         (error) => {
-    //           
-    //         }
-    //       );
-    // }  
+  // const handleLogin=()=>{
+  //     const data = {
+  //         userName: mobileNumber,
+  //         password: password,
+  //       };
+  //     postApiData(
+  //         "parlor/login",
+  //         data,
+  //         (resp) => {
+  //           if(resp){
+  //
+  //             localStorage.setItem("token",resp?.data?.data);
+  //             navigate("/");
+  //
+  //           }
+  //         //
+  //         },
+  //         (error) => {
+  //
+  //         }
+  //       );
+  // }
 
-    
   // form function
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      const res = await axios.post("https://crm.smartsalon.in/parlor/login", {
+      const res = await axios.post("http://localhost:4004/parlor/login", {
         mobileNumber,
         password,
       });
       if (res && res.data.success) {
-    
         localStorage.setItem("token", JSON.stringify(res.data));
         navigate("/");
       } else {
         console.error(res.data.message);
       }
-    } catch (error) {
-      
-    
-    }
+    } catch (error) {}
   };
   return (
     <div
@@ -74,10 +69,18 @@ const NewLogin = () => {
             alignItems: "center",
           }}
         >
-           <img
-          src={"https://smartsalon.in/static/media/applogo.d153d799341a8fb862fd.jpg"}
-          style={{marginLeft:'20px',marginTop:'8px',width:'132px',height:'80px',marginBottom:'10px' }}
-        />
+          <img
+            src={
+              "https://smartsalon.in/static/media/applogo.d153d799341a8fb862fd.jpg"
+            }
+            style={{
+              marginLeft: "20px",
+              marginTop: "8px",
+              width: "132px",
+              height: "80px",
+              marginBottom: "10px",
+            }}
+          />
         </div>
         <span
           style={{
@@ -163,7 +166,7 @@ const NewLogin = () => {
 
             <button
               type="submit"
-            //   onClick={handleLogin}
+              //   onClick={handleLogin}
               style={{
                 height: "50px",
                 border: "1px solid grey",
@@ -179,7 +182,7 @@ const NewLogin = () => {
         </div>
       </div>
     </div>
-  )
-}
+  );
+};
 
-export default NewLogin
+export default NewLogin;

@@ -7,7 +7,6 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import StickyHeadTable from "../../components/MaterialTable/stickytable";
 import StickyAppHeadTable from "../../components/MaterialTable/stickyAppTable";
-import ProductQuantityPopup from "../../components/popup/ProductQuantityPopup";
 import ViewPopup from "../../components/popup/ViewPopup";
 import exportToExcel from "../../utils/exportToExcel";
 import { FaAngleDown, FaCalendarAlt } from "react-icons/fa";
@@ -23,17 +22,13 @@ const ViewAppointment = () => {
   const [showDate, setShowDate] = useState(false)
   const start = params.get("start");
   const end = params.get("end");
-  const [apptId, setApptId] = useState("");
   const [loadingStates, setLoadingStates] = useState({});
-  const [alreadyAddedProduct, setAlreadyAddedProduct] = useState([]);
   const [tab, setTab] = useState("crm");
   const [viewAppointmentDetails, setViewAppointmentDetails] = useState([]);
   const [activeAppointment, setActiveAppointment] = useState({});
   const [printStatus, setPrintStatus] = useState(false);
   // show popup
   const [showPopup, setShowPopup] = useState(false);
-  // show quantity popup
-  const [showQuantityPopup, setShowQuantityPopup] = useState(false);
   //true and false
 
   const [isStatusChange, setIsStatusChange] = useState(false);
@@ -273,7 +268,7 @@ const ViewAppointment = () => {
 
       }
     );
-  }, [isStatusChange, showQuantityPopup, tab]);
+  }, [isStatusChange, tab]);
 
   const handleAppTab = () => {
 
@@ -424,11 +419,6 @@ const ViewAppointment = () => {
                   handlePrint={handlePrint}
                   cancelPress={cancelPress}
                   submitPress={submitPress}
-                  setShowQuantityPopup={setShowQuantityPopup}
-                  showQuantityPopup={showQuantityPopup}
-                  setApptId={setApptId}
-                  apptId={apptId}
-                  setAlreadyAddedProduct={setAlreadyAddedProduct}
                   loading={loadingStates}
                   onEditBill={setBillToEdit}
                   onReopenBill={(item) => setBillToReverse({ item, action: "reopen" })}
@@ -477,12 +467,6 @@ const ViewAppointment = () => {
           setActiveAppointment={setActiveAppointment}
           activeAppointment={activeAppointment}
         />}
-        <ProductQuantityPopup
-          isVisible={showQuantityPopup}
-          onClose={() => setShowQuantityPopup(false)}
-          id={apptId}
-          alreadyAddedProduct={alreadyAddedProduct}
-        />
         <EditBillModal
           appointment={billToEdit}
           onClose={() => setBillToEdit(null)}

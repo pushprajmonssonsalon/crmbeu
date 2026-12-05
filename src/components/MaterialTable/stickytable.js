@@ -57,11 +57,6 @@ export default function StickyHeadTable({
   handlePrint,
   cancelPress,
   submitPress,
-  setShowQuantityPopup,
-  showQuantityPopup,
-  setApptId,
-  apptId,
-  setAlreadyAddedProduct,
   loading,
   onEditBill,
   onReopenBill,
@@ -134,12 +129,6 @@ export default function StickyHeadTable({
     return `${formattedDate} ${formattedTime}`;
   }
 
-  const handleProductQuantityModal = (id, products) => {
-    setApptId(id);
-    setAlreadyAddedProduct(products);
-    setShowQuantityPopup(true);
-    setShowServiceModal(false);
-  };
   const handleSelect = (item) => {
     setSelectedRow(item)
     setShowServiceModal(true)
@@ -209,18 +198,6 @@ export default function StickyHeadTable({
                   </td>
                   <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm sticky right-0 z-[5]'>
 
-                    {/* <button
-                        className={`text-sm w-[40px] font-semibold text-ternary   `}
-                        onClick={() =>
-                          handleProductQuantityModal(
-                            item._id,
-                            item?.productUsed
-                          )
-                        }
-                      >
-                        <FaWeightHanging />
-
-                      </button> */}
 
 
 
@@ -310,7 +287,7 @@ export default function StickyHeadTable({
         />
         </div>
        
-      <ViewServicesModal showQuantityModal={handleProductQuantityModal} show={showServiceModal} setShow={setShowServiceModal} data={selectedRow} />
+      <ViewServicesModal show={showServiceModal} setShow={setShowServiceModal} data={selectedRow} />
       <ApplyMembership show={showMembership} setShow={setShowMembership} data={selectedRow} />
     </>
   );

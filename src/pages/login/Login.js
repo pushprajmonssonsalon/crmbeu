@@ -20,9 +20,9 @@ import {
 
 const Login = () => {
   const messages = [
-    'lead in Salon Franchises!',
-    'Sell Premium Salon Products!',
-    'Serve Salon Owners and Consumers!',
+    "lead in Salon Franchises!",
+    "Sell Premium Salon Products!",
+    "Serve Salon Owners and Consumers!",
   ];
   const navigate = useNavigate();
   const [mobileNumber, setMobileNumber] = useState("");
@@ -60,19 +60,19 @@ const Login = () => {
         // A distributer has no royalty; clear any persisted salon flag so the
         // overdue guard can't bounce them.
         dispatch(
-          setRoyaltyStatus({ royaltyDue: false, royaltyOverdue: false })
+          setRoyaltyStatus({ royaltyDue: false, royaltyOverdue: false }),
         );
         toast.success("You have logined sucessfully");
         navigate("/distributer/inventory");
       },
       () => {
         toast.error("please provide valid details");
-      }
+      },
     );
   };
 
   const handleLogin = (e) => {
-    e.preventDefault()
+    e.preventDefault();
     if (loginAs === DISTRIBUTER) {
       handleDistributerLogin();
       return;
@@ -84,40 +84,44 @@ const Login = () => {
       // in the owner app, which shares this endpoint.
       client: "crm",
     };
-    postApiData("parlor/login", data, (resp) => {
-      setSalonSession(resp?.token, resp?.gstApplied);
-      dispatch(
-        setRoyaltyStatus({
-          royaltyDue: Boolean(resp?.royaltyDue),
-          royaltyOverdue: Boolean(resp?.royaltyOverdue),
-        })
-      );
+    postApiData(
+      "parlor/login",
+      data,
+      (resp) => {
+        setSalonSession(resp?.token, resp?.gstApplied);
+        dispatch(
+          setRoyaltyStatus({
+            royaltyDue: Boolean(resp?.royaltyDue),
+            royaltyOverdue: Boolean(resp?.royaltyOverdue),
+          }),
+        );
 
-      if (resp?.royaltyDue && !resp?.royaltyOverdue) {
-        window.dispatchEvent(new CustomEvent("open-reminder-modal"));
-      }
+        if (resp?.royaltyDue && !resp?.royaltyOverdue) {
+          window.dispatchEvent(new CustomEvent("open-reminder-modal"));
+        }
 
-      if (resp?.royaltyOverdue) {
-        navigate("/royalties-check");
-        return; 
-      }
-      // dispatch(userDetails(resp.data.data));
-      toast.success("You have logined sucessfully")
+        if (resp?.royaltyOverdue) {
+          navigate("/royalties-check");
+          return;
+        }
+        // dispatch(userDetails(resp.data.data));
+        toast.success("You have logined sucessfully");
 
-      // setAuthorizationToken(resp.data.data)
+        // setAuthorizationToken(resp.data.data)
 
-      navigate("/");
-    }, (error) => {
+        navigate("/");
+      },
+      (error) => {
         // 403 = right credentials but not allowed in (e.g. an inactive manager).
         toast.error(
           error?.response?.status === 403
             ? error?.response?.data?.message || "You can't log in to the CRM"
-            : "please provide valid details"
-        )
-
-    })
+            : "please provide valid details",
+        );
+      },
+    );
     // axios
-    //   .post("https://crm.smartsalon.in/parlor/login", data)
+    //   .post("http://localhost:4004/parlor/login", data)
     //   .then((resp) => {
     //     if (resp) {
     //       localStorage.setItem("token", resp?.data?.data);
@@ -139,31 +143,20 @@ const Login = () => {
   };
 
   return (
-    <div
-      className="flex flex-col md:flex-row min-h-screen h-auto md:h-screen"
-    >
+    <div className="flex flex-col md:flex-row min-h-screen h-auto md:h-screen">
       <div className="w-full h-[40vh] md:w-[45%] md:h-auto bg-black flex items-center ">
-        <div
-          className="w-full h-full flex flex-col items-center justify-center px-6"
-        >
+        <div className="w-full h-full flex flex-col items-center justify-center px-6">
           <img
             src={logo}
             className="h-[100px] md:h-[150px] w-[130px] md:w-[190px]"
           />
-          <span
-            className="mt-5 text-white font-bold text-[1.4rem] md:text-[2rem] text-center"
-          >
+          <span className="mt-5 text-white font-bold text-[1.4rem] md:text-[2rem] text-center">
             Hi, Welcome Back
           </span>
           <Typewriter texts={messages} />
 
-          <div
-
-          >
-
-          </div>
+          <div></div>
         </div>
-
       </div>
       <div className="w-full md:w-[55%] flex items-center justify-center flex-1">
         <div className="h-auto md:h-[80%] w-full max-w-[400px] px-6 py-8 md:py-0 md:w-[60%] flex items-center justify-center flex-col">
@@ -199,7 +192,6 @@ const Login = () => {
                 onChange={(e) => setMobileNumber(e.target.value)}
                 required
                 className="border w-full rounded-[25px] focus:ring-1 ring-blue-400 outline-none px-9 h-[50px]"
-
               />
             </div>
 
@@ -215,31 +207,28 @@ const Login = () => {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 className="border rounded-[25px] focus:ring-1 ring-blue-400  outline-none px-9 h-[50px] w-full "
-
               />
-              {showPassword ? <FaEye onClick={togglePasswordVisibility} className="absolute right-4 text-xl text-gray-400" /> :
-                <FaEyeSlash onClick={togglePasswordVisibility} className="absolute right-4 text-xl text-gray-400" />
-
-              }
-
+              {showPassword ? (
+                <FaEye
+                  onClick={togglePasswordVisibility}
+                  className="absolute right-4 text-xl text-gray-400"
+                />
+              ) : (
+                <FaEyeSlash
+                  onClick={togglePasswordVisibility}
+                  className="absolute right-4 text-xl text-gray-400"
+                />
+              )}
             </div>
 
             <button
               type="submit"
               // onClick={handleLogin}
               className="border rounded-[25px] mt-5 flex items-center justify-center text-white font-medium h-[50px] w-full bg-black"
-
             >
-
               Login
-
-
             </button>
           </form>
-
-
-
-
         </div>
       </div>
     </div>
