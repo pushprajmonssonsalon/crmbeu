@@ -1,6 +1,19 @@
 import { render, screen, within } from "@testing-library/react";
 import ViewServicesModal from "./ViewServicesModal";
 
+test('service discounts stay beside their own service and staff', () => {
+  render(<ViewServicesModal show setShow={() => {}} data={{ appointmentType: 'crm', products: [], services: [
+    { miniSubcategory: 'Colour', staffName: 'Alice', price: 900, serviceOriginalPrice: 1000, serviceDiscountPercentage: 10, serviceDiscountAmount: 100 },
+    { miniSubcategory: 'Cut', staffName: 'Bob', price: 500 },
+  ] }} />);
+  const alice = within(screen.getByRole('row', { name: /Colour.*Alice/ }));
+  expect(alice.getByText('1000')).toBeTruthy();
+  expect(alice.getByText('10% (₹100)')).toBeTruthy();
+  expect(alice.getByText('900')).toBeTruthy();
+  const bob = within(screen.getByRole('row', { name: /Cut.*Bob/ }));
+  expect(bob.getByText('0% (₹0)')).toBeTruthy();
+});
+
 test("shows the consumed quantity under its service heading", () => {
   render(<ViewServicesModal show setShow={() => {}} data={{
     appointmentType: "crm", products: [],
@@ -10,8 +23,8 @@ test("shows the consumed quantity under its service heading", () => {
     ],
     productUsed: [{ itemId: 1, name: "Colour cream", sizeUsed: 45, unit: "ml" }],
   }} />);
-  const colour = screen.getByRole("heading", { name: "Service: Hair colouring" }).closest("section");
-  const treatment = screen.getByRole("heading", { name: "Service: Hair treatment" }).closest("section");
+  const colour = screen.getByRole("region", { name: "Consumption for Hair colouring" });
+  const treatment = screen.getByRole("region", { name: "Consumption for Hair treatment" });
   expect(within(colour).getByText("30")).toBeTruthy();
   expect(within(treatment).getByText("15")).toBeTruthy();
   expect(within(colour).queryByText("45")).toBeNull();

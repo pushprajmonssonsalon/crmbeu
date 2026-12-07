@@ -33,9 +33,9 @@ const SalonDeatils = () => {
       // });
 
       // if (response.ok) {
-      //https://crm.smartsalon.in
+      //http://localhost:4004
       //   // alert('Image uploaded successfully');
-      // https://crm.smartsalon.inta.name);
+      // http://localhost:4004ta.name);
       // } else {
       //   alert('Failed to upload image');
       // }

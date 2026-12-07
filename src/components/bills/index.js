@@ -73,7 +73,7 @@ const AppointmentBills = () => {
   );
 
   const serviceDiscount = data.discount || 0;
-  const serviceTaxable = checkZero(data?.serviceSubTotal, serviceTotal || 0 - parseFloat(serviceDiscount));
+  const serviceTaxable = checkZero(data?.serviceSubTotal, serviceTotal - parseFloat(serviceDiscount || 0));
   const { baseAmount, finalAmount, gstAmount } = calculateGst(serviceTaxable, data?.appointmentDate)
   // An app booking was charged `total`: appPrice plus each service's own GST
   // rate, floored at booking time. Re-deriving that from the CRM's
@@ -248,6 +248,8 @@ const AppointmentBills = () => {
                   <th class="text-bold text-black">ServiceName</th>
                   <th class="text-bold text-black">Category</th>
                   <th class="text-bold text-black">Rate</th>
+                  <th class="text-bold text-black">Discount</th>
+                  <th class="text-bold text-black">Net Rate</th>
                   <th class="text-bold text-black">Employee Name</th>
                 </tr>
               </thead>
@@ -256,13 +258,11 @@ const AppointmentBills = () => {
                   <tr key={index}>
                     <td>{item.miniSubcategory || item.name}</td>
                     <td>{item.category}</td>
+                    <td>Rs.{isAppBooking ? getServiceRate(item) : item.serviceOriginalPrice ?? getServiceRate(item)}</td>
+                    <td>{Number(item.serviceDiscountPercentage) || 0}% (Rs.{Number(item.serviceDiscountAmount) || 0})</td>
                     <td>Rs.{getServiceRate(item)}</td>
                     <td class="">
-                      {staffData
-                        ?.filter((staff) => staff._id === item.staffId)
-                        ?.map((data) => (
-                          <span>{data.name}</span>
-                        ))}
+                      {staffData?.find(staff => staff._id === item.staffId)?.name || item.staffName || item.satffName || ""}
                     </td>
                   </tr>
                 ))}

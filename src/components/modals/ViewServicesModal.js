@@ -25,7 +25,7 @@ const ChildComponent = ({ closeModal, data, modalRef }) => {
   const isAppBooking = data?.appointmentType === "app";
   const getServiceRate = (row) => {
     const rate = isAppBooking ? row?.appPrice ?? row?.price : row?.price;
-    return rate ?? "";
+    return (isAppBooking ? rate : row?.serviceOriginalPrice ?? rate) ?? "";
   };
 
   const cols = [
@@ -34,6 +34,8 @@ const ChildComponent = ({ closeModal, data, modalRef }) => {
     { name: "Sub Category", id: "subCategory" },
     { name: "Staff", id: "staffName", get: getStaffName },
     { name: "Price", id: "price", get: getServiceRate },
+    { name: "Discount", id: "serviceDiscountPercentage", get: row => `${Number(row.serviceDiscountPercentage) || 0}% (₹${Number(row.serviceDiscountAmount) || 0})` },
+    { name: "Net Price", id: "netPrice", get: row => isAppBooking ? row.appPrice ?? row.price : row.price },
   ];
 
   const prodCols = [
@@ -111,7 +113,7 @@ const ChildComponent = ({ closeModal, data, modalRef }) => {
           {groupedConsumption.length > 0 && <section className="mt-3">
             <h3 className="font-medium my-2 text-black text-2xl">Professional Product Consumption</h3>
             <div className="space-y-4">
-              {groupedConsumption.map((group) => <section key={group.key} className="rounded-xl border border-purple-200 bg-purple-50 p-3">
+              {groupedConsumption.map((group) => <section key={group.key} aria-label={`Consumption for ${group.serviceName || "earlier services"}`} className="rounded-xl border border-purple-200 bg-purple-50 p-3">
                 <h4 className="mb-3 text-base font-semibold text-gray-900">
                   {group.serviceName ? `Service: ${group.serviceName}` : "Earlier consumption (service not recorded)"}
                 </h4>

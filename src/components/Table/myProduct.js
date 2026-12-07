@@ -3,6 +3,12 @@ import { GiCancel } from 'react-icons/gi'
 import { postApiData } from '../../utils/services'
 import toast from 'react-hot-toast'
 
+const number = (value) => value == null ? '—' : Number(value).toLocaleString('en-IN', { maximumFractionDigits: 6 });
+const amount = (value, unit) => value == null ? '—' : `${number(value)}${unit ? ` ${unit}` : ''}`;
+const currency = (value) => value == null ? '—' : Number(value).toLocaleString('en-IN', {
+  style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2,
+});
+
 const MyProductTable = ({data,handleOpen,setIsChanged,isChanged}) => {
   
   const handleDelete=(id)=>{
@@ -23,25 +29,37 @@ const MyProductTable = ({data,handleOpen,setIsChanged,isChanged}) => {
   }
     return (
         <>
-            <div className="table-responsive">
+            <div className="table-responsive overflow-x-auto">
+            <p className="text-xs text-gray2 mb-3">Received totals include remaining stock and recorded usage. Professional consumption includes stock allocated to pending appointments.</p>
             <table className="w-full mx-auto" style={{ height: "40px" }}>
                   <thead>
                     <tr>
                       <th className='border-0 border-b bg-white border-lightGray font-normal text-gray2 text-sm'>NAME</th>
-                      <th className='border-0 border-b bg-white border-lightGray font-normal text-gray2 text-sm'>QUANTITY</th>
-                      <th className='border-0 border-b bg-white border-lightGray font-normal text-gray2 text-sm'>TOTAL SIZE</th>
-                      <th className='border-0 border-b bg-white border-lightGray font-normal text-gray2 text-sm'>PRICE</th>
+                      <th className='border-0 border-b bg-white border-lightGray font-normal text-gray2 text-sm'>RECEIVED QTY</th>
+                      <th className='border-0 border-b bg-white border-lightGray font-normal text-gray2 text-sm'>TOTAL SIZE (RECEIVED)</th>
+                      <th className='border-0 border-b bg-white border-lightGray font-normal text-gray2 text-sm'>CONSUMED</th>
+                      <th className='border-0 border-b bg-white border-lightGray font-normal text-gray2 text-sm'>REMAINING</th>
+                      <th className='border-0 border-b bg-white border-lightGray font-normal text-gray2 text-sm'>PRICE (REMAINING VALUE)</th>
                       <th className='border-0 border-b bg-white border-lightGray font-normal text-gray2 text-sm'>BRAND</th>
                       <th className='border-0 border-b bg-white border-lightGray font-normal text-gray2 text-sm'>ACTION</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {data.map((item, index) => (
+                    {data.map((item, index) => {
+                      const product = item.products;
+                      const balance = product.inventoryBalance;
+                      const professional = product.type === 'Professional';
+                      const priceHint = balance?.unitPrice == null ? 'Set a product price in Edit Inventory.'
+                        : professional && !balance.packSize ? 'A pack size is needed to value the remaining volume.'
+                        : `${currency(balance.unitPrice)} per ${professional ? amount(balance.packSize, balance.sizeUnit) : 'unit'}${balance.priceSource === 'catalogue' ? ' (catalogue price)' : ''}`;
+                      return (
                       <tr key={index} >
                       <td className='border-0 border-b bg-white border-lightGray font-normal text-gray2 text-sm'>{item.products.name}</td>
-                        <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm'>{item.products.stockQuantity}</td>
-                        <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm'>{item.products.totalSize} {" "} {item.products.unit}</td>
-                        <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm'>{item.products.price}</td>
+                        <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm'>{number(balance?.receivedQuantity)}</td>
+                        <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm'>{amount(balance?.receivedSize, balance?.sizeUnit)}</td>
+                        <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm'>{amount(balance?.consumed, balance?.unit)}</td>
+                        <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm'>{amount(balance?.remaining ?? (professional ? product.totalSize : product.stockQuantity), balance?.unit || (professional ? product.unit || 'ml' : 'units'))}</td>
+                        <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm' title={priceHint}>{currency(balance?.remainingValue)}</td>
                         <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm'>{item.products.brand}</td>
                         <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm'>
                           <div className='flex gap-2 items-center'>
@@ -50,7 +68,7 @@ const MyProductTable = ({data,handleOpen,setIsChanged,isChanged}) => {
                           </div>
                         </td>
                       </tr>
-                    ))}
+                    );})}
                   </tbody>
                 </table>
             </div>

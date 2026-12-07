@@ -1,4 +1,5 @@
 import { membershipValid } from "../../utils/membershipValidity";
+import { hydrateServiceDiscount, serializeServiceDiscount, validServiceDiscount } from "../../utils/serviceDiscount";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate, useParams } from "react-router";
@@ -103,7 +104,7 @@ const EditAppointment = () => {
         setAppointment(resp);
         setServices(
           (resp.services || []).map((l) => ({
-            ...l,
+            ...hydrateServiceDiscount(l),
             staffId: l?.staffId || "",
             staffName: l?.staffName || l?.satffName || "",
           }))
@@ -267,6 +268,7 @@ const EditAppointment = () => {
       toast.error("Add at least one service or product");
       return;
     }
+    if (services.some(line => !validServiceDiscount(line))) return toast.error("Service discounts must be between 0 and 100%.");
     if (services.some(serviceLineInvalid) || products.some(productLineInvalid)) {
       setShowErrors(true);
       document.getElementById("edit-items")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -291,7 +293,7 @@ const EditAppointment = () => {
     } = handleProductAndServiceGst(totals.servicePayable, products, appointment?.appointmentDate);
 
     const data = {
-      services: services.map((l) => ({ ...l, quantity: parseInt(l.quantity) || 1 })),
+      services: services.map((l) => serializeServiceDiscount({ ...l, quantity: parseInt(l.quantity) || 1 })),
       serviceSubTotal: serviceSubTotal || 0,
       serviceGst: serviceGst || 0,
       serviceTotal: serviceTotal || 0,

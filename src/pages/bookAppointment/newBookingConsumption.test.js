@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import '@testing-library/jest-dom';
 import { Provider } from "react-redux";
 import { createStore } from "redux";
 import { toast } from "react-hot-toast";
@@ -81,9 +82,40 @@ test("new booking rejects combined service-unit usage above available inventory"
   expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("30 ml selected"));
 });
 
+test("booking keeps a discount on its service/staff row and saves each expanded unit at its net rate", async () => {
+  renderPage(NewBookAppointment, [service, { ...service, quantity: 1, productConsumption: [], staffName: 'Other stylist', staffId: 'other' }]);
+  await selectClient();
+  const discount = screen.getByRole('spinbutton', { name: 'Discount for Hair colour - Stylist' });
+  expect(discount.value).toBe('0');
+  fireEvent.change(discount, { target: { value: '10' } });
+  fireEvent.click(screen.getAllByRole('button', { name: 'Book Appointment' })[0]);
+  const payload = postApiData.mock.calls.find(([endpoint]) => endpoint === 'appointment/bookAppointmentFromCrm')[1];
+  expect(payload.services.map(row => row.price)).toEqual([90, 90, 100]);
+  expect(payload.services.map(row => row.serviceDiscountPercentage)).toEqual([10, 10, 0]);
+  expect(payload.total).toBe(280);
+});
+
+test("the active editor prefills the original service price and preserves its discount when saving", async () => {
+  const previous = getApiCall.getMockImplementation();
+  getApiCall.mockImplementation((endpoint, success) => previous(endpoint, response => success(response?.services ? {
+    ...response, services: response.services.map(row => ({ ...row, price: 90, serviceOriginalPrice: 100, serviceDiscountPercentage: 10, serviceDiscountAmount: 10 })),
+  } : response)));
+  renderPage(EditAppointment);
+  const discount = await screen.findByRole('spinbutton', { name: 'Discount for Hair colour - Stylist' });
+  expect(discount.value).toBe('10');
+  expect(screen.getByRole('spinbutton', { name: 'Price' }).value).toBe('100');
+  fireEvent.change(discount, { target: { value: '25' } });
+  fireEvent.click(screen.getAllByRole('button', { name: 'Update Appointment' })[0]);
+  const payload = postApiData.mock.calls.find(([endpoint]) => endpoint.includes('editAppointmentBookedFromCrm'))[1];
+  expect(payload.services[0].price).toBe(75);
+  expect(payload.services[0].serviceOriginalPrice).toBe(100);
+  expect(payload.discountPercentage).toBe(20);
+  expect(payload.total).toBe(60);
+});
+
 test("the new product-sale picker excludes professional inventory", () => {
   renderPage(NewBookAppointment, []);
-  const typeSelect = screen.getByRole("option", { name: "Product" }).closest("select");
+  const typeSelect = screen.getByRole("combobox", { name: "Item type" });
   fireEvent.change(typeSelect, { target: { value: "product" } });
   expect(screen.getByText("Retail shampoo")).toBeTruthy();
   expect(screen.queryByText("Professional bottle")).toBeNull();
@@ -107,7 +139,7 @@ test("adding a service in the active editor opens its consumption search in the 
   await screen.findByRole("combobox", { name: "Quantity of Colour cream for Hair colour" });
   fireEvent.click(screen.getByRole("checkbox", { name: /Spa/ }));
   const search = await screen.findByRole("combobox", { name: "Products consumed for Spa" });
-  await waitFor(() => expect(document.activeElement).toBe(search));
+  await waitFor(() => expect(search).toHaveFocus());
   fireEvent.click(await screen.findByText(/Colour cream.*160 ml available/));
   expect(screen.getByRole("combobox", { name: "Quantity of Colour cream for Spa" }).value).toBe("15");
 });

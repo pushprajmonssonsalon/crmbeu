@@ -8,6 +8,8 @@ import {
   MdSearch,
 } from "react-icons/md";
 import { formatValue, getBirthDayAndAnniversary, getDayOfToday } from "../../utils/services";
+import ServiceDiscountInput from "../../components/ServiceDiscountInput";
+import { serviceDiscountAmounts } from "../../utils/serviceDiscount";
 
 // The pieces the booking screen (NewBookAppointment.js) and the edit screen
 // (EditAppointmentSalon/EditAppointment.js) share, so a bill looks and adds up
@@ -58,6 +60,7 @@ export const newServiceLine = (s, staff) => ({
   miniSubcategory: s.name,
   price: toPrice(s.price),
   quantity: 1,
+  serviceDiscountPercentage: 0,
   productConsumption: [],
   ...withStaff(staff),
 });
@@ -92,9 +95,11 @@ export const staffOptionsFor = (staffData, line) => {
 export const computeTotals = ({ services, products, discount, gstApplied, serviceUnits = lineQty }) => {
   const discountPct = Math.min(Math.max(Number(discount) || 0, 0), 100);
   const serviceSubtotal = services.reduce(
-    (sum, l) => sum + (Number(l.price) || 0) * serviceUnits(l),
+    (sum, l) => sum + serviceDiscountAmounts(l).net * serviceUnits(l),
     0
   );
+  const grossServiceSubtotal = services.reduce((sum, line) => sum + (Number(line.price) || 0) * serviceUnits(line), 0);
+  const serviceLineDiscount = services.reduce((sum, line) => sum + serviceDiscountAmounts(line).amount * serviceUnits(line), 0);
   const discountAmount = Math.floor((serviceSubtotal * discountPct) / 100);
   const servicePayable = formatValue(serviceSubtotal - discountAmount);
   const serviceGst = gstApplied ? formatValue(servicePayable * 0.05) : 0;
@@ -107,6 +112,8 @@ export const computeTotals = ({ services, products, discount, gstApplied, servic
   return {
     discountPct,
     serviceSubtotal,
+    grossServiceSubtotal,
+    serviceLineDiscount,
     discountAmount,
     servicePayable,
     serviceGst,
@@ -118,7 +125,8 @@ export const computeTotals = ({ services, products, discount, gstApplied, servic
 
 export const summaryRowsFor = (t, { gstApplied, hasProducts }) =>
   [
-    { label: "Services", value: rupees(t.serviceSubtotal) },
+    { label: "Services", value: rupees(t.grossServiceSubtotal) },
+    t.serviceLineDiscount > 0 && { label: "Service discounts", value: `− ${rupees(t.serviceLineDiscount)}` },
     t.discountAmount > 0 && { label: `Discount (${t.discountPct}%)`, value: `− ${rupees(t.discountAmount)}` },
     t.discountAmount > 0 && { label: "Subtotal", value: rupees(t.servicePayable) },
     gstApplied && { label: "Service GST", value: rupees(t.serviceGst) },
@@ -307,7 +315,7 @@ const CartRow = ({
   const isService = kind === "service";
   const perRowUnit = isService && onDuplicate;
   const qty = perRowUnit ? 1 : isService ? lineQty(line) : Number(line.quantity) || 0;
-  const lineTotal = (Number(line.price) || 0) * qty;
+  const lineTotal = (isService ? serviceDiscountAmounts(line).net : Number(line.price) || 0) * qty;
   const name = isService ? line.miniSubcategory || line.name : line.name;
   const subtitle = isService
     ? [line.category, line.subCategory].filter(Boolean).join(" · ")
@@ -410,7 +418,8 @@ const CartRow = ({
           />
         </label>
       )}
-      <label className="col-span-2 md:col-span-1">
+      <div className="col-span-2 md:col-span-1">
+      <label>
         <span className="text-[11px] text-secondary md:hidden">Price</span>
         <input
           type="number"
@@ -423,6 +432,8 @@ const CartRow = ({
           className={`${CELL} ${bad(!Number(line.price))}`}
         />
       </label>
+      {isService && <ServiceDiscountInput line={line} disabled={disabled} className="mt-2" onChange={value => onChange("serviceDiscountPercentage", value)} />}
+      </div>
       {isService ? (
         showGst && <span className="hidden text-sm text-ternaryGray md:block">—</span>
       ) : (
@@ -465,6 +476,7 @@ export const editLine = (lines, index, field, value, staffData) =>
       return { ...l, quantity: value === "" ? "" : Math.max(1, parseInt(value) || 1) };
     }
     if (field === "price") return { ...l, price: value === "" ? "" : Math.max(0, +value) };
+    if (field === "serviceDiscountPercentage") return { ...l, serviceDiscountPercentage: value };
     if (field === "gst") return { ...l, gst: +value };
     return l;
   });
@@ -752,10 +764,10 @@ export const MobileTotalBar = ({ itemCount, totalPayable, children }) => (
 // { mode, entries: [{ staffId, staffName, share }] } or null to remove.
 const SplitDialog = ({ line, units, staffData, onSave, onClose }) => {
   const name = line.miniSubcategory || line.name;
-  const lineTotal = (Number(line.price) || 0) * units;
+  const lineTotal = serviceDiscountAmounts(line).net * units;
   const main = { staffId: line.staffId, staffName: line.staffName };
   const storedNames = new Map((line.staffSplit || []).map((c) => [c.staffId, c.staffName]));
-  const startMode = line.splitMode === "percent" ? "percent" : "amount";
+  const startMode = lineTotal === 0 || line.splitMode === "percent" ? "percent" : "amount";
 
   const [mode, setMode] = useState(startMode);
   const [rows, setRows] = useState(() => {
@@ -866,7 +878,7 @@ const SplitDialog = ({ line, units, staffData, onSave, onClose }) => {
             </h2>
             <p className="mt-0.5 text-sm text-secondary">
               <span className="font-medium capitalize text-gray2">{name}</span> · {rupees(lineTotal)}
-              {units > 1 && ` (${units} × ${rupees(line.price)}, each split the same way)`}
+              {units > 1 && ` (${units} × ${rupees(serviceDiscountAmounts(line).net)}, each split the same way)`}
             </p>
           </div>
           <button

@@ -52,3 +52,13 @@ test("older consumption without a saved service remains visible", () => {
   expect(within(previous).getByText("Colour cream")).toBeTruthy();
   expect(within(previous).getByText("45 ml")).toBeTruthy();
 });
+
+test('Edit Bill prefills service discounts and saves them alongside the original rate', () => {
+  render(<EditBillModal appointment={{ ...bill, services: [{ ...bill.services[0], price: 90, serviceOriginalPrice: 100, serviceDiscountPercentage: 10, serviceDiscountAmount: 10 }], paymentMethod: [{ name: 'Cash', amount: 90 }] }} />);
+  const discount = screen.getByRole('spinbutton', { name: /Discount for Hair colour/ });
+  expect(discount.value).toBe('10');
+  expect(screen.getByRole('spinbutton', { name: 'Price' }).value).toBe('100');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(postApiData.mock.calls[0][1].services[0]).toEqual(expect.objectContaining({ price: 90, serviceOriginalPrice: 100, serviceDiscountPercentage: 10, serviceDiscountAmount: 10 }));
+  expect(postApiData.mock.calls[0][1].total).toBe(90);
+});
