@@ -1,4 +1,5 @@
 import { membershipValid } from "../../utils/membershipValidity";
+import { serializeServiceDiscount, validServiceDiscount } from "../../utils/serviceDiscount";
 import { v4 as uuid } from "uuid";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
@@ -475,6 +476,7 @@ const NewBookAppointment = ({ onTabChange }) => {
       toast.error("Previous dates are not allowed");
       return;
     }
+    if (cartServices.some(line => !validServiceDiscount(line))) return toast.error("Service discounts must be between 0 and 100%.");
     if (cartServices.some(serviceLineInvalid) || cartProducts.some(productLineInvalid)) {
       setShowErrors(true);
       cartRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -501,7 +503,7 @@ const NewBookAppointment = ({ onTabChange }) => {
 
     const { name, phoneNumber, email, gender, gstNumber, note } = customerDetails;
     const data = {
-      services: expandedServices,
+      services: expandedServices.map(serializeServiceDiscount),
       customer: {
         name,
         phoneNumber,

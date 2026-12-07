@@ -216,6 +216,7 @@ const Inventorydetails = ({ tab }) => {
   // my Products
   const myproduct = () => {
     const data = {
+      includeStockSummary: true,
       page: currentPage1,
       limit: itemsPerPage1,
       ...myProductFilters,
@@ -340,7 +341,18 @@ const Inventorydetails = ({ tab }) => {
   };
 
   const handleExport = () => {
-    const transformedData = newMyProducts.map((item) => item.products);
+    const transformedData = newMyProducts.map((item) => {
+      const { inventoryBalance, ...product } = item.products;
+      return inventoryBalance ? {
+        ...product,
+        receivedQuantity: inventoryBalance.receivedQuantity,
+        totalReceivedSize: inventoryBalance.receivedSize,
+        consumed: inventoryBalance.consumed,
+        remaining: inventoryBalance.remaining,
+        consumptionUnit: inventoryBalance.unit,
+        remainingValue: inventoryBalance.remainingValue,
+      } : product;
+    });
     if (transformedData.length === 0) {
       return;
     }

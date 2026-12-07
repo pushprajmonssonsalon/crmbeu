@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import Modal from "react-modal";
 import toast from "react-hot-toast";
 import { consumptionGroups } from "../../utils/productConsumption";
+import ServiceDiscountInput from "../ServiceDiscountInput";
+import { hydrateServiceDiscount, serializeServiceDiscount, serviceDiscountAmounts, validServiceDiscount } from "../../utils/serviceDiscount";
 import {
   formatDateToFull,
   formatValue,
@@ -68,7 +70,7 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
     setCustomerName(appointment.customer?.name || "");
     setServices(
       rows.map((s) => ({
-        ...s,
+        ...hydrateServiceDiscount(s),
         nameKey: nameKeyFor(s),
         staffName: s.staffName || s.satffName || "",
       }))
@@ -113,7 +115,9 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
   });
 
   const gstApplied = localStorage.getItem("gstApplied") === "true";
-  const subTotalServices = services.reduce((acc, s) => acc + (Number(s.price) || 0), 0);
+  const subTotalServices = services.reduce((acc, s) => acc + serviceDiscountAmounts(s).net, 0);
+  const grossServices = services.reduce((acc, s) => acc + (Number(s.price) || 0), 0);
+  const lineDiscount = services.reduce((acc, s) => acc + serviceDiscountAmounts(s).amount, 0);
   const serviceDiscount = Math.floor(subTotalServices * ((Number(discountPer) || 0) / 100));
   const totalService = formatValue(subTotalServices - serviceDiscount || 0);
   const serviceGst = gstApplied ? formatValue(totalService * 0.05) : 0;
@@ -154,6 +158,7 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
     if ([...services, ...products].some((r) => r.price === "" || !(Number(r.price) >= 0))) {
       return toast.error("Enter a valid price for every item");
     }
+    if (services.some(s => !validServiceDiscount(s))) return toast.error("Service discounts must be between 0 and 100%.");
     const discount = Number(discountPer);
     if (!(discount >= 0 && discount <= 100)) return toast.error("Discount must be between 0 and 100%");
     if (payments.some((m) => !(Number(m.amount) >= 0))) return toast.error("Payment amounts can't be negative");
@@ -171,7 +176,7 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
       id: appointment._id,
       ...(dateChanged && { appointmentDate }),
       customerName: customerName.trim(),
-      services: services.map(({ nameKey, ...s }) => ({ ...s, price: Number(s.price) })),
+      services: services.map(({ nameKey, ...s }) => serializeServiceDiscount(s)),
       products: split.updatedProducts.map((p) => ({ ...p, price: Number(p.price) })),
       subTotal: subTotalServices,
       discount: serviceDiscount,
@@ -214,7 +219,8 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
   );
 
   const summary = [
-    { label: "Services", value: formatValue(subTotalServices) },
+    { label: "Services", value: formatValue(grossServices) },
+    lineDiscount > 0 && { label: "Service discounts", value: formatValue(lineDiscount), minus: true },
     { label: "Discount", value: serviceDiscount, minus: true },
     gstApplied && { label: "Service GST", value: formatValue(serviceGst) },
     { label: "Service Total", value: serviceTotal },
@@ -316,6 +322,7 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
                 onChange={(e) => updateService(i, { price: e.target.value })}
               />
             </label>
+            <ServiceDiscountInput line={row} onChange={value => updateService(i, { serviceDiscountPercentage: value })} />
             {row.productConsumption?.length > 0 && <div className="sm:col-span-3">
               <ConsumptionSummary rows={row.productConsumption} label={`Products consumed for ${row[row.nameKey] || `Service ${i + 1}`}`} />
             </div>}
