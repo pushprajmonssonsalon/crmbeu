@@ -1,6 +1,0 @@
-{
-  "controllers/appointment.js": "09135315b32ccd2adfabdc3d6ab70686d652223387623cbdb07e2cefd57eacdc",
-  "models/appointment.js": "e1228ac3f129b849655cf859d7d4c962499a2461d6ca0a1423a4d58198eadd1f",
-  "controllers/appointmentConsumption.js": null,
-  "utils/professionalConsumption.js": null
-}
