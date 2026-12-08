@@ -43,19 +43,17 @@ const ServiceConsumption = ({ serviceName, rows = [], products, loading, error, 
       <div className="space-y-2 mt-3">
         {rows.map((row, index) => {
           const product = products.find((p) => Number(p.itemId) === Number(row.itemId));
-          const presets = quantityChoices(row.unit);
-          const custom = row.sizeUsed !== "" && !presets.includes(Number(row.sizeUsed));
           return <div key={row.itemId} className="flex flex-wrap items-center gap-3 rounded-lg bg-purple-50 p-3">
             <span className="flex-1 min-w-[140px] text-sm font-medium">{row.name}</span>
             <label className="flex items-center gap-2 text-sm">
               Quantity
-              <select aria-label={`Quantity of ${row.name} for ${serviceName}`} value={row.sizeUsed}
-                disabled={disabled} className="rounded-lg border border-gray-300 bg-white p-2 text-gray-900"
-                onChange={(e) => onChange(rows.map((r, i) => i === index ? { ...r, sizeUsed: Number(e.target.value) } : r))}>
-                <option value="" disabled>Choose quantity</option>
-                {custom && <option value={row.sizeUsed}>{row.sizeUsed} {row.unit}</option>}
-                {presets.map((q) => <option key={q} value={q} disabled={!!product && q > Number(product.totalSize)}>{q} {row.unit}</option>)}
-              </select>
+              <input type="number" min="0" step="any" inputMode="decimal"
+                aria-label={`Custom quantity of ${row.name} for ${serviceName}`} value={row.sizeUsed}
+                disabled={disabled} max={product ? Number(product.totalSize) : undefined}
+                className="w-24 rounded-lg border border-gray-300 bg-white p-2 text-gray-900"
+                onChange={event => onChange(rows.map((entry, i) => i === index
+                  ? { ...entry, sizeUsed: event.target.value === "" ? "" : Number(event.target.value) } : entry))} />
+              <span>{row.unit}</span>
             </label>
             {quantityMultiplier > 1 && <span className="text-xs font-medium text-gray2">{Math.round(Number(row.sizeUsed || 0) * quantityMultiplier * 1e6) / 1e6} {row.unit} for {quantityMultiplier} units</span>}
             <span className="text-xs text-gray-600">{product ? `${Number(product.totalSize) || 0} ${row.unit} available` : "Product unavailable"}</span>

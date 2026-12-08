@@ -49,7 +49,12 @@ import {
 import axios from "axios";
 import DistributerRoute from "./components/privateRoute/DistributerRoute";
 import DistributerInventory from "./pages/distributer/DistributerInventory";
-import { isDistributer, getTokenExpiryMs, expireSession, withSessionCheck } from "./utils/auth";
+import {
+  isDistributer,
+  getTokenExpiryMs,
+  expireSession,
+  withSessionCheck,
+} from "./utils/auth";
 
 const LOCAL_BASE_URL = process.env.REACT_APP_BASE_URI;
 

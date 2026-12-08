@@ -352,7 +352,7 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
                   <input className={inputClass} value={row.name || ""} disabled />
                 </label>
                 <label className="flex flex-col gap-1">
-                  <span className={labelClass}>Qty</span>
+                  <span className={labelClass}>Qty (units sold)</span>
                   <input className={inputClass} value={row.quantity ?? ""} disabled />
                 </label>
                 <label className="flex flex-col gap-1">

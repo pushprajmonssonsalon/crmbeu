@@ -1,5 +1,10 @@
 import { membershipValid } from "../../utils/membershipValidity";
-import { serializeServiceDiscount, validServiceDiscount } from "../../utils/serviceDiscount";
+import useRetailProducts from "../../utils/hooks/useRetailProducts";
+import { validateRetailStock } from "../../utils/retailStock";
+import {
+  serializeServiceDiscount,
+  validServiceDiscount,
+} from "../../utils/serviceDiscount";
 import { v4 as uuid } from "uuid";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
@@ -23,7 +28,10 @@ import {
 import AddCustomerModal from "../../components/modals/AddCustomerModal";
 import ServiceConsumption from "../../components/ServiceConsumption";
 import useProfessionalProducts from "../../utils/hooks/useProfessionalProducts";
-import { isProfessionalProduct, validateConsumption } from "../../utils/productConsumption";
+import {
+  isProfessionalProduct,
+  validateConsumption,
+} from "../../utils/productConsumption";
 import {
   CARD,
   CONTROL,
@@ -81,7 +89,7 @@ const todayISO = () => moment().format("YYYY-MM-DD");
 
 export const expandServicesForBooking = (lines) =>
   lines.flatMap((line) =>
-    Array.from({ length: lineQty(line) }, () => ({ ...line, quantity: 1 }))
+    Array.from({ length: lineQty(line) }, () => ({ ...line, quantity: 1 })),
   );
 
 // The backend searches with $regex, where a stray "(" or "+" fails the query.
@@ -90,16 +98,29 @@ const cleanQuery = (q) => q.trim().replace(/[.*+?^${}()|[\]\\]/g, "");
 const NewBookAppointment = ({ onTabChange }) => {
   const membershipBookingKey = useRef(null);
   const bookingInProgress = useRef(false);
-  const { products: professionalProducts, loading: consumptionLoading, error: consumptionError, refresh: refreshProfessionalProducts } = useProfessionalProducts();
+  const {
+    products: professionalProducts,
+    loading: consumptionLoading,
+    error: consumptionError,
+    refresh: refreshProfessionalProducts,
+  } = useProfessionalProducts();
+  const {
+    products: retailProducts,
+    loading: retailLoading,
+    error: retailError,
+    refresh: refreshRetailProducts,
+  } = useRetailProducts();
   const [activeConsumptionIndex, setActiveConsumptionIndex] = useState(null);
   const dispatch = useDispatch();
   const gstApplied = localStorage.getItem("gstApplied") === "true";
 
   const { parlorLoading, parlorData } = useSelector((s) => s.parlorReducer);
-  const cartServices = useSelector((s) => s.serviceAddReducer.serviceData) || NONE;
-  const cartProducts = useSelector((s) => s.ProductAddReducer.ProductData) || NONE;
+  const cartServices =
+    useSelector((s) => s.serviceAddReducer.serviceData) || NONE;
+  const cartProducts =
+    useSelector((s) => s.ProductAddReducer.ProductData) || NONE;
   const catalogueServices = parlorData?.services || NONE;
-  const catalogueProducts = (parlorData?.products || NONE).filter((product) => !isProfessionalProduct(product));
+  const catalogueProducts = retailProducts;
   // Past dates only while the owner has switched it on in Salon Details; the
   // backend enforces the same rule.
   const allowPastDates = parlorData?.allowPastAppointments === true;
@@ -141,7 +162,7 @@ const NewBookAppointment = ({ onTabChange }) => {
     getApiCall(
       "owner/getStaff",
       (res) => setStaffData((res || []).filter((s) => s.isActive)),
-      () => { }
+      () => {},
     );
   }, [dispatch]);
 
@@ -169,7 +190,7 @@ const NewBookAppointment = ({ onTabChange }) => {
           if (seq !== searchSeq.current) return;
           setClientResults([]);
           setSearching(false);
-        }
+        },
       );
     }, 350);
     return () => clearTimeout(timer);
@@ -259,20 +280,25 @@ const NewBookAppointment = ({ onTabChange }) => {
     const { name, value } = e.target;
     setCustomerDetails((prev) => ({
       ...prev,
-      [name]: name === "phoneNumber" ? value.replace(/\D/g, "").slice(0, 10) : value,
+      [name]:
+        name === "phoneNumber" ? value.replace(/\D/g, "").slice(0, 10) : value,
     }));
   };
 
   const submitNewClient = () => {
     const payload = {
       ...customerDetails,
-      dob: formatDateWOYear(customerDetails["dob-date"], customerDetails["dob-month"]),
+      dob: formatDateWOYear(
+        customerDetails["dob-date"],
+        customerDetails["dob-month"],
+      ),
       aniversary: formatDateWOYear(
         customerDetails["aniversary-date"],
-        customerDetails["aniversary-month"]
+        customerDetails["aniversary-month"],
       ),
     };
-    if (payload.phoneNumber?.length !== 10) return toast.error("Enter a valid 10-digit phone number");
+    if (payload.phoneNumber?.length !== 10)
+      return toast.error("Enter a valid 10-digit phone number");
     if (!payload.name?.trim()) return toast.error("Enter the client's name");
 
     postApiData(
@@ -282,7 +308,9 @@ const NewBookAppointment = ({ onTabChange }) => {
         toast.success("Client added");
         setModalOpen(false);
         selectClient(
-          resp && typeof resp === "object" ? resp : { ...payload, activeMembership: [] }
+          resp && typeof resp === "object"
+            ? resp
+            : { ...payload, activeMembership: [] },
         );
       },
       (error) => {
@@ -293,23 +321,30 @@ const NewBookAppointment = ({ onTabChange }) => {
             "user/searchUser",
             { phoneNumber: payload.phoneNumber },
             (list) => {
-              const match = (list || []).find((u) => u.phoneNumber === payload.phoneNumber);
+              const match = (list || []).find(
+                (u) => u.phoneNumber === payload.phoneNumber,
+              );
               if (!match) return toast.error(message);
               setModalOpen(false);
               selectClient(match);
               toast.success("Client already exists, selected them");
             },
-            () => toast.error(message)
+            () => toast.error(message),
           );
           return;
         }
         toast.error(message || "Could not add the client");
-      }
+      },
     );
   };
 
   const addCustomerFields = [
-    { name: "name", label: "Enter Name", placeholder: "Enter Name", value: customerDetails.name },
+    {
+      name: "name",
+      label: "Enter Name",
+      placeholder: "Enter Name",
+      value: customerDetails.name,
+    },
     {
       name: "phoneNumber",
       label: "Mobile Number",
@@ -391,20 +426,34 @@ const NewBookAppointment = ({ onTabChange }) => {
     totalPayable,
   } = totals;
   const membershipCreditUsed = membershipApplied
-    ? Math.max(0, Math.floor(Math.min(activeMembership?.creditsLeft || 0, serviceTotal)))
+    ? Math.max(
+        0,
+        Math.floor(Math.min(activeMembership?.creditsLeft || 0, serviceTotal)),
+      )
     : 0;
-  const summaryRows = summaryRowsFor(totals, { gstApplied, hasProducts: cartProducts.length > 0 });
+  const summaryRows = summaryRowsFor(totals, {
+    gstApplied,
+    hasProducts: cartProducts.length > 0,
+  });
 
   // ---- picker ----
   const pickerStaff = staffData.find((s) => s._id === pickerStaffId);
-  const serviceUnits = useMemo(() => unitsByKey(cartServices, serviceKey), [cartServices]);
-  const productUnits = useMemo(() => unitsByKey(cartProducts, productKey), [cartProducts]);
+  const serviceUnits = useMemo(
+    () => unitsByKey(cartServices, serviceKey),
+    [cartServices],
+  );
+  const productUnits = useMemo(
+    () => unitsByKey(cartProducts, productKey),
+    [cartProducts],
+  );
 
   // Ticking adds an item, unticking removes every line of it.
   const toggleService = (s) => {
     const key = serviceKey(s);
     if (serviceUnits.has(key)) {
-      dispatch(newUpdateService(cartServices.filter((l) => serviceKey(l) !== key)));
+      dispatch(
+        newUpdateService(cartServices.filter((l) => serviceKey(l) !== key)),
+      );
       return;
     }
     dispatch(serviceAdded(newServiceLine(s, pickerStaff)));
@@ -414,20 +463,43 @@ const NewBookAppointment = ({ onTabChange }) => {
   const toggleProduct = (p) => {
     const key = productKey(p);
     if (productUnits.has(key)) {
-      dispatch(updateProducts(cartProducts.filter((l) => productKey(l) !== key)));
+      dispatch(
+        updateProducts(cartProducts.filter((l) => productKey(l) !== key)),
+      );
       return;
     }
+    if (retailLoading || retailError)
+      return toast.error(
+        retailError || "Load Retail stock before selecting products.",
+      );
+    const stockError = validateRetailStock(
+      [...cartProducts, { ...p, quantity: 1 }],
+      retailProducts,
+    );
+    if (stockError) return toast.error(stockError);
     dispatch(productAdded(newProductLine(p, pickerStaff)));
   };
 
   // "Add again": the same item on a line of its own, so it can go to another
   // staff member. (productAdded would merge it into the existing line.)
   const addServiceAgain = (s) => {
-    dispatch(newUpdateService([...cartServices, newServiceLine(s, pickerStaff)]));
+    dispatch(
+      newUpdateService([...cartServices, newServiceLine(s, pickerStaff)]),
+    );
     setActiveConsumptionIndex(cartServices.length);
   };
-  const addProductAgain = (p) =>
+  const addProductAgain = (p) => {
+    if (retailLoading || retailError)
+      return toast.error(
+        retailError || "Load Retail stock before selecting products.",
+      );
+    const stockError = validateRetailStock(
+      [...cartProducts, { ...p, quantity: 1 }],
+      retailProducts,
+    );
+    if (stockError) return toast.error(stockError);
     dispatch(updateProducts([...cartProducts, newProductLine(p, pickerStaff)]));
+  };
 
   // Picking a staff member also fills every cart line that has none yet, so
   // "tick everything, then pick the staff" works too.
@@ -435,17 +507,26 @@ const NewBookAppointment = ({ onTabChange }) => {
     setPickerStaffId(id);
     const staff = staffData.find((s) => s._id === id);
     if (!staff) return;
-    const fill = (lines) => lines.map((l) => (l.staffId ? l : { ...l, ...withStaff(staff) }));
-    if (cartServices.some((l) => !l.staffId)) dispatch(newUpdateService(fill(cartServices)));
-    if (cartProducts.some((l) => !l.staffId)) dispatch(updateProducts(fill(cartProducts)));
+    const fill = (lines) =>
+      lines.map((l) => (l.staffId ? l : { ...l, ...withStaff(staff) }));
+    if (cartServices.some((l) => !l.staffId))
+      dispatch(newUpdateService(fill(cartServices)));
+    if (cartProducts.some((l) => !l.staffId))
+      dispatch(updateProducts(fill(cartProducts)));
   };
 
   // ---- cart edits ----
   const onLineChange = (kind, index, field, value) => {
     if (kind === "service") {
-      dispatch(newUpdateService(editLine(cartServices, index, field, value, staffData)));
+      dispatch(
+        newUpdateService(
+          editLine(cartServices, index, field, value, staffData),
+        ),
+      );
     } else {
-      dispatch(updateProducts(editLine(cartProducts, index, field, value, staffData)));
+      dispatch(
+        updateProducts(editLine(cartProducts, index, field, value, staffData)),
+      );
     }
   };
 
@@ -462,7 +543,16 @@ const NewBookAppointment = ({ onTabChange }) => {
   // ---- book ----
   const handleBook = () => {
     if (bookingInProgress.current) return;
-    if (membershipApplied && !membershipValid(activeMembership, date)) return toast.error("Membership expired. Remove it or choose a valid membership.");
+    if (cartProducts.length) {
+      if (retailLoading || retailError)
+        return toast.error(retailError || "Load Retail stock before booking.");
+      const stockError = validateRetailStock(cartProducts, retailProducts);
+      if (stockError) return toast.error(stockError);
+    }
+    if (membershipApplied && !membershipValid(activeMembership, date))
+      return toast.error(
+        "Membership expired. Remove it or choose a valid membership.",
+      );
     if (!client || !customerDetails.phoneNumber) {
       toast.error("Select a client first");
       clientInputRef.current?.focus();
@@ -476,20 +566,35 @@ const NewBookAppointment = ({ onTabChange }) => {
       toast.error("Previous dates are not allowed");
       return;
     }
-    if (cartServices.some(line => !validServiceDiscount(line))) return toast.error("Service discounts must be between 0 and 100%.");
-    if (cartServices.some(serviceLineInvalid) || cartProducts.some(productLineInvalid)) {
+    if (cartServices.some((line) => !validServiceDiscount(line)))
+      return toast.error("Service discounts must be between 0 and 100%.");
+    if (
+      cartServices.some(serviceLineInvalid) ||
+      cartProducts.some(productLineInvalid)
+    ) {
       setShowErrors(true);
       cartRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       toast.error("Every item needs a staff and a price");
       return;
     }
     const expandedServices = expandServicesForBooking(cartServices);
-    if (expandedServices.some((service) => service.productConsumption?.length)) {
-      if (consumptionLoading || consumptionError) return toast.error("Load professional inventory before booking with consumption.");
-      const validation = validateConsumption(expandedServices, professionalProducts);
+    if (
+      expandedServices.some((service) => service.productConsumption?.length)
+    ) {
+      if (consumptionLoading || consumptionError)
+        return toast.error(
+          "Load professional inventory before booking with consumption.",
+        );
+      const validation = validateConsumption(
+        expandedServices,
+        professionalProducts,
+      );
       if (validation) return toast.error(validation);
     }
-    if (cartProducts.some(isProfessionalProduct)) return toast.error("Use professional products in service consumption, not retail sales.");
+    if (cartProducts.some(isProfessionalProduct))
+      return toast.error(
+        "Use professional products in service consumption, not retail sales.",
+      );
 
     const {
       serviceGst: gst,
@@ -501,7 +606,8 @@ const NewBookAppointment = ({ onTabChange }) => {
       productTotal,
     } = handleProductAndServiceGst(payableAmount, cartProducts, date);
 
-    const { name, phoneNumber, email, gender, gstNumber, note } = customerDetails;
+    const { name, phoneNumber, email, gender, gstNumber, note } =
+      customerDetails;
     const data = {
       services: expandedServices.map(serializeServiceDiscount),
       customer: {
@@ -509,10 +615,13 @@ const NewBookAppointment = ({ onTabChange }) => {
         phoneNumber,
         email,
         gender,
-        dob: formatDateWOYear(customerDetails["dob-date"], customerDetails["dob-month"]),
+        dob: formatDateWOYear(
+          customerDetails["dob-date"],
+          customerDetails["dob-month"],
+        ),
         aniversary: formatDateWOYear(
           customerDetails["aniversary-date"],
-          customerDetails["aniversary-month"]
+          customerDetails["aniversary-month"],
         ),
         gstNumber,
         note,
@@ -551,20 +660,22 @@ const NewBookAppointment = ({ onTabChange }) => {
         if (!resp) return;
         toast.success("Appointment booked");
         membershipBookingKey.current = null;
-          dispatch(removeAppointmentProductsData());
+        dispatch(removeAppointmentProductsData());
         dispatch(fetchParlors());
         onTabChange?.(1);
       },
       (error) => {
         bookingInProgress.current = false;
         setLoading(false);
+        if (cartProducts.length && error?.response?.status === 409)
+          refreshRetailProducts();
         toast.error(error?.response?.data?.message || "Booking failed");
-      }
+      },
     );
   };
 
   const salonVisit = client?.salons?.find(
-    (s) => String(s?.salonId) === String(parlorData?._id)
+    (s) => String(s?.salonId) === String(parlorData?._id),
   );
 
   // A render helper, not a component: a component defined in here would be a
@@ -597,14 +708,18 @@ const NewBookAppointment = ({ onTabChange }) => {
                     <div className="min-w-0 flex-1 leading-tight">
                       <p className="truncate text-sm font-semibold capitalize text-gray2">
                         {client.name}
-                        <span className="font-normal text-secondary"> · {client.phoneNumber}</span>
+                        <span className="font-normal text-secondary">
+                          {" "}
+                          · {client.phoneNumber}
+                        </span>
                       </p>
                       <p className="truncate text-xs text-secondary">
                         {salonVisit?.totalVisit
-                          ? `${salonVisit.totalVisit} visit${salonVisit.totalVisit > 1 ? "s" : ""}${salonVisit.lastVisited
-                            ? ` · last ${moment(salonVisit.lastVisited).format("D MMM YYYY")}`
-                            : ""
-                          }`
+                          ? `${salonVisit.totalVisit} visit${salonVisit.totalVisit > 1 ? "s" : ""}${
+                              salonVisit.lastVisited
+                                ? ` · last ${moment(salonVisit.lastVisited).format("D MMM YYYY")}`
+                                : ""
+                            }`
                           : "New client"}
                         {memberships.length > 0 && (
                           <span className="ml-2 rounded bg-secondaryGreen/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-secondaryGreen">
@@ -651,42 +766,55 @@ const NewBookAppointment = ({ onTabChange }) => {
                   </div>
                 )}
 
-                {!client && clientOpen && cleanQuery(clientQuery).length >= MIN_CLIENT_QUERY && (
-                  <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-lightGray bg-white py-1 shadow-card">
-                    {searching && clientResults.length === 0 ? (
-                      <p className="px-3 py-2 text-sm text-secondary">Searching…</p>
-                    ) : clientResults.length > 0 ? (
-                      clientResults.map((u, i) => (
-                        <button
-                          key={u._id || i}
-                          type="button"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onMouseEnter={() => setActiveResult(i)}
-                          onClick={() => selectClient(u)}
-                          className={`flex w-full items-center justify-between gap-3 rounded-none px-3 py-2 text-left text-sm ${i === activeResult ? "bg-ternary/10" : "bg-white"
+                {!client &&
+                  clientOpen &&
+                  cleanQuery(clientQuery).length >= MIN_CLIENT_QUERY && (
+                    <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-lightGray bg-white py-1 shadow-card">
+                      {searching && clientResults.length === 0 ? (
+                        <p className="px-3 py-2 text-sm text-secondary">
+                          Searching…
+                        </p>
+                      ) : clientResults.length > 0 ? (
+                        clientResults.map((u, i) => (
+                          <button
+                            key={u._id || i}
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onMouseEnter={() => setActiveResult(i)}
+                            onClick={() => selectClient(u)}
+                            className={`flex w-full items-center justify-between gap-3 rounded-none px-3 py-2 text-left text-sm ${
+                              i === activeResult ? "bg-ternary/10" : "bg-white"
                             }`}
-                        >
-                          <span className="min-w-0">
-                            <span className="block truncate font-medium capitalize text-gray2">{u.name}</span>
-                            {u.note && <span className="block truncate text-xs text-secondary">{u.note}</span>}
-                          </span>
-                          <span className="shrink-0 text-secondary">{u.phoneNumber}</span>
-                        </button>
-                      ))
-                    ) : (
-                      <div className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm text-secondary">
-                        <span>No client found</span>
-                        <button
-                          type="button"
-                          onClick={openNewClient}
-                          className="rounded-md bg-transparent px-2 py-1 font-medium text-ternary hover:bg-ternary/10"
-                        >
-                          + Add as new client
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
+                          >
+                            <span className="min-w-0">
+                              <span className="block truncate font-medium capitalize text-gray2">
+                                {u.name}
+                              </span>
+                              {u.note && (
+                                <span className="block truncate text-xs text-secondary">
+                                  {u.note}
+                                </span>
+                              )}
+                            </span>
+                            <span className="shrink-0 text-secondary">
+                              {u.phoneNumber}
+                            </span>
+                          </button>
+                        ))
+                      ) : (
+                        <div className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm text-secondary">
+                          <span>No client found</span>
+                          <button
+                            type="button"
+                            onClick={openNewClient}
+                            className="rounded-md bg-transparent px-2 py-1 font-medium text-ternary hover:bg-ternary/10"
+                          >
+                            + Add as new client
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
               </div>
 
               {/* date + time share a row on phones, then join the main grid */}
@@ -743,7 +871,10 @@ const NewBookAppointment = ({ onTabChange }) => {
           <section ref={cartRef} className={`${CARD} scroll-mt-24 p-4`}>
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-left text-base font-semibold text-gray2">
-                Items <span className="font-normal text-secondary">({itemCount})</span>
+                Items{" "}
+                <span className="font-normal text-secondary">
+                  ({itemCount})
+                </span>
               </h2>
               {itemCount > 0 && (
                 <button
@@ -762,16 +893,38 @@ const NewBookAppointment = ({ onTabChange }) => {
             <CartItems
               services={cartServices}
               products={cartProducts}
+              retailProducts={
+                retailLoading || retailError ? [] : retailProducts
+              }
               staffData={staffData}
               showErrors={showErrors}
               onLineChange={onLineChange}
               onRemove={removeLine}
-              renderServiceDetails={(line, index) => <ServiceConsumption compact
-                serviceName={line.miniSubcategory || line.name} rows={line.productConsumption || []}
-                products={professionalProducts} loading={consumptionLoading} error={consumptionError}
-                onRetry={refreshProfessionalProducts} autoOpen={activeConsumptionIndex === index}
-                quantityMultiplier={lineQty(line)} disabled={loading}
-                onChange={(productConsumption) => dispatch(newUpdateService(cartServices.map((service, i) => i === index ? { ...service, productConsumption } : service)))} />}
+              renderServiceDetails={(line, index) => (
+                <ServiceConsumption
+                  compact
+                  serviceName={line.miniSubcategory || line.name}
+                  rows={line.productConsumption || []}
+                  products={professionalProducts}
+                  loading={consumptionLoading}
+                  error={consumptionError}
+                  onRetry={refreshProfessionalProducts}
+                  autoOpen={activeConsumptionIndex === index}
+                  quantityMultiplier={lineQty(line)}
+                  disabled={loading}
+                  onChange={(productConsumption) =>
+                    dispatch(
+                      newUpdateService(
+                        cartServices.map((service, i) =>
+                          i === index
+                            ? { ...service, productConsumption }
+                            : service,
+                        ),
+                      ),
+                    )
+                  }
+                />
+              )}
             />
           </section>
 
@@ -797,7 +950,9 @@ const NewBookAppointment = ({ onTabChange }) => {
         {/* ---- summary ---- */}
         <aside className="xl:sticky xl:top-24">
           <section className={`${CARD} p-4`}>
-            <h2 className="mb-3 text-left text-base font-semibold text-gray2">Summary</h2>
+            <h2 className="mb-3 text-left text-base font-semibold text-gray2">
+              Summary
+            </h2>
             <div className="grid grid-cols-2 gap-3 xl:grid-cols-1">
               <label className="min-w-0">
                 <span className={LABEL}>Discount %</span>
@@ -808,7 +963,9 @@ const NewBookAppointment = ({ onTabChange }) => {
                   value={discount}
                   onChange={(e) =>
                     setDiscount(
-                      e.target.value === "" ? "" : Math.min(Math.max(+e.target.value, 0), 100)
+                      e.target.value === ""
+                        ? ""
+                        : Math.min(Math.max(+e.target.value, 0), 100),
                     )
                   }
                   className={CONTROL}
@@ -823,11 +980,22 @@ const NewBookAppointment = ({ onTabChange }) => {
                   className={CONTROL}
                 >
                   <option value="">
-                    {memberships.length ? "Not applied" : client ? "No membership" : "Select a client"}
+                    {memberships.length
+                      ? "Not applied"
+                      : client
+                        ? "No membership"
+                        : "Select a client"}
                   </option>
                   {memberships.map((m) => (
-                    <option key={m._id} value={m._id} disabled={!membershipValid(m, date)}>
-                      {m.name} · {membershipValid(m, date) ? rupees(m.creditsLeft) + " left" : "Unavailable for this date"}
+                    <option
+                      key={m._id}
+                      value={m._id}
+                      disabled={!membershipValid(m, date)}
+                    >
+                      {m.name} ·{" "}
+                      {membershipValid(m, date)
+                        ? rupees(m.creditsLeft) + " left"
+                        : "Unavailable for this date"}
                     </option>
                   ))}
                 </select>
@@ -836,8 +1004,11 @@ const NewBookAppointment = ({ onTabChange }) => {
 
             {parlorData?.isCashback && (
               <label className="mt-3 flex items-center gap-2 text-left text-sm text-gray2">
-                <input type="checkbox" checked={awardCashback}
-                  onChange={e => setAwardCashback(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={awardCashback}
+                  onChange={(e) => setAwardCashback(e.target.checked)}
+                />
                 Award cashback for this booking
               </label>
             )}

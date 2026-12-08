@@ -57,7 +57,7 @@ const MyProductTable = ({data,handleOpen,setIsChanged,isChanged}) => {
                       <td className='border-0 border-b bg-white border-lightGray font-normal text-gray2 text-sm'>{item.products.name}</td>
                         <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm'>{number(balance?.receivedQuantity)}</td>
                         <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm'>{amount(balance?.receivedSize, balance?.sizeUnit)}</td>
-                        <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm'>{amount(balance?.consumed, balance?.unit)}</td>
+                        <td title={professional ? undefined : "Retail units sold"} className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm'>{amount(balance?.consumed, balance?.unit)}</td>
                         <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm'>{amount(balance?.remaining ?? (professional ? product.totalSize : product.stockQuantity), balance?.unit || (professional ? product.unit || 'ml' : 'units'))}</td>
                         <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm' title={priceHint}>{currency(balance?.remainingValue)}</td>
                         <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm'>{item.products.brand}</td>
