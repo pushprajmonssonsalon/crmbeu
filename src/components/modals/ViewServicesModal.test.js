@@ -14,6 +14,17 @@ test('service discounts stay beside their own service and staff', () => {
   expect(bob.getByText('0% (₹0)')).toBeTruthy();
 });
 
+test.each([1, 2, 3, 4])('Retail consumption is hidden for status %s while ordinary sale quantities remain', status => {
+  render(<ViewServicesModal show setShow={() => {}} data={{ status, services: [], products: [
+    { name: 'Retail shampoo', type: 'Retail', quantity: 3, staffName: 'Alice', price: 100 },
+    { name: 'Professional cream', type: 'Professional', quantity: 1, staffName: 'Bob' },
+  ] }} />);
+  expect(screen.queryByRole('region', { name: 'Retail Product Consumption' })).toBeNull();
+  expect(screen.queryByRole('columnheader', { name: 'Consumed / Sold (units)' })).toBeNull();
+  const cells = within(screen.getByRole('row', { name: /Retail shampoo/ })).getAllByRole('cell');
+  expect(cells[4].textContent).toBe('3');
+});
+
 test("shows the consumed quantity under its service heading", () => {
   render(<ViewServicesModal show setShow={() => {}} data={{
     appointmentType: "crm", products: [],

@@ -88,3 +88,12 @@ test('Apply retries the same range after a failed request', async () => {
   expect(await screen.findByText('Colour cream')).toBeTruthy();
   expect(getApiCall.mock.calls.length).toBe(2);
 });
+
+test('retail report consumption shows whole units sold and preserves numeric balances', async () => {
+  getApiCall.mockImplementation((url, success) => success({ rows: [{ name: 'Retail shampoo', type: 'Retail', unit: 'units', stockQuantity: 5, receivedBal: 2, usedBal: 3, finalBal: 4, closingValue: 400 }] }));
+  open();
+  const cells = within(await screen.findByRole('row', { name: /Retail shampoo/ })).getAllByRole('cell');
+  expect(cells[7].textContent).toBe('3 units');
+  expect(cells[8].textContent).toBe('4');
+  expect(cells[9].textContent).toBe('₹400.00');
+});

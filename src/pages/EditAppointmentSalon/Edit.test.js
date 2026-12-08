@@ -37,7 +37,7 @@ beforeEach(() => {
 
 test("editing a saved service submits changed consumption using its already allocated stock", async () => {
   render(<Edit />);
-  const quantity = await screen.findByRole("combobox", { name: "Quantity of Colour cream for Hair colour" });
+  const quantity = await screen.findByRole("spinbutton", { name: "Custom quantity of Colour cream for Hair colour" });
   fireEvent.change(quantity, { target: { value: "90" } });
   fireEvent.click(screen.getByRole("button", { name: "Update Appointment" }));
   const request = postApiData.mock.calls.find(([endpoint]) => endpoint.includes("editAppointmentBookedFromCrm"));
@@ -55,7 +55,7 @@ test("adding a service later opens its own professional product search", async (
   const search = screen.getByRole("combobox", { name: "Products consumed for Spa" });
   await waitFor(() => expect(document.activeElement).toBe(search));
   fireEvent.click(await screen.findByText(/Colour cream.*100 ml available/));
-  expect(screen.getByRole("combobox", { name: "Quantity of Colour cream for Spa" }).value).toBe("15");
+  expect(screen.getByRole("spinbutton", { name: "Custom quantity of Colour cream for Spa" }).value).toBe("15");
 });
 
 function modifySavedAppointment(modify) {
@@ -76,7 +76,7 @@ test.each([
 
 test("does not invent Female when the saved customer has no gender", async () => {
   render(<Edit />);
-  await screen.findByRole("combobox", { name: "Quantity of Colour cream for Hair colour" });
+  await screen.findByRole("spinbutton", { name: "Custom quantity of Colour cream for Hair colour" });
   expect(screen.getByRole("radio", { name: "Male" }).checked).toBe(false);
   expect(screen.getByRole("radio", { name: "Female" }).checked).toBe(false);
 });
@@ -94,7 +94,7 @@ test("retains service and product prices, quantities, discount and previously as
   expect(container.querySelector('input[name="discount"]').value).toBe("20");
   const assignedStaff = [...container.querySelectorAll("select")].filter((select) => select.value === "old-staff-Previous stylist");
   expect(assignedStaff).toHaveLength(2);
-  expect(screen.getByRole("combobox", { name: "Quantity of Colour cream for Hair colour" }).value).toBe("60");
+  expect(screen.getByRole("spinbutton", { name: "Custom quantity of Colour cream for Hair colour" }).value).toBe("60");
 });
 
 test("removing membership reloads saved appointment details without a stale fetch function", async () => {

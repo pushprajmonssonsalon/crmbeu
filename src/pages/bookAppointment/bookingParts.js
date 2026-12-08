@@ -7,9 +7,15 @@ import {
   MdOutlineReceiptLong,
   MdSearch,
 } from "react-icons/md";
-import { formatValue, getBirthDayAndAnniversary, getDayOfToday } from "../../utils/services";
+import {
+  formatValue,
+  getBirthDayAndAnniversary,
+  getDayOfToday,
+} from "../../utils/services";
 import ServiceDiscountInput from "../../components/ServiceDiscountInput";
+import QuantitySelector from "../../components/QuantitySelector";
 import { serviceDiscountAmounts } from "../../utils/serviceDiscount";
+import { retailQuantityLimit } from "../../utils/retailStock";
 
 // The pieces the booking screen (NewBookAppointment.js) and the edit screen
 // (EditAppointmentSalon/EditAppointment.js) share, so a bill looks and adds up
@@ -21,8 +27,14 @@ export const GST_OPTIONS = [18, 5];
 // new array (and a recompute) on every render.
 export const NONE = [];
 export const genderCode = (value) => {
-  const gender = String(value || "").trim().toLowerCase();
-  return ["m", "male"].includes(gender) ? "M" : ["f", "female"].includes(gender) ? "F" : "";
+  const gender = String(value || "")
+    .trim()
+    .toLowerCase();
+  return ["m", "male"].includes(gender)
+    ? "M"
+    : ["f", "female"].includes(gender)
+      ? "F"
+      : "";
 };
 
 // Catalogue services carry a uniqueCode; cart lines are spread from them, so
@@ -30,8 +42,8 @@ export const genderCode = (value) => {
 export const serviceKey = (s) =>
   String(
     s?.uniqueCode ??
-    s?.serviceId ??
-    `${s?.category}|${s?.subCategory}|${s?.name ?? s?.miniSubcategory}`
+      s?.serviceId ??
+      `${s?.category}|${s?.subCategory}|${s?.name ?? s?.miniSubcategory}`,
   );
 // Catalogue products have an itemId but no _id.
 export const productKey = (p) => String(p?.itemId ?? p?._id ?? p?.name);
@@ -76,7 +88,9 @@ export const newProductLine = (p, staff) => ({
 // and the same item can sit on several lines.
 export const unitsByKey = (lines, keyOf) => {
   const units = new Map();
-  lines.forEach((l) => units.set(keyOf(l), (units.get(keyOf(l)) || 0) + lineQty(l)));
+  lines.forEach((l) =>
+    units.set(keyOf(l), (units.get(keyOf(l)) || 0) + lineQty(l)),
+  );
   return units;
 };
 
@@ -84,7 +98,9 @@ export const unitsByKey = (lines, keyOf) => {
 export const staffOptionsFor = (staffData, line) => {
   const known = staffData.some((s) => s._id === line.staffId);
   return [
-    ...(line.staffId && !known ? [{ _id: line.staffId, name: line.staffName || "Staff" }] : []),
+    ...(line.staffId && !known
+      ? [{ _id: line.staffId, name: line.staffName || "Staff" }]
+      : []),
     ...staffData,
   ];
 };
@@ -92,21 +108,34 @@ export const staffOptionsFor = (staffData, line) => {
 // The bill maths both old screens used: a % discount on services only, 5%
 // service GST when the salon charges it, products at price x quantity.
 // `serviceUnits` says how many units a service line stands for.
-export const computeTotals = ({ services, products, discount, gstApplied, serviceUnits = lineQty }) => {
+export const computeTotals = ({
+  services,
+  products,
+  discount,
+  gstApplied,
+  serviceUnits = lineQty,
+}) => {
   const discountPct = Math.min(Math.max(Number(discount) || 0, 0), 100);
   const serviceSubtotal = services.reduce(
     (sum, l) => sum + serviceDiscountAmounts(l).net * serviceUnits(l),
-    0
+    0,
   );
-  const grossServiceSubtotal = services.reduce((sum, line) => sum + (Number(line.price) || 0) * serviceUnits(line), 0);
-  const serviceLineDiscount = services.reduce((sum, line) => sum + serviceDiscountAmounts(line).amount * serviceUnits(line), 0);
+  const grossServiceSubtotal = services.reduce(
+    (sum, line) => sum + (Number(line.price) || 0) * serviceUnits(line),
+    0,
+  );
+  const serviceLineDiscount = services.reduce(
+    (sum, line) =>
+      sum + serviceDiscountAmounts(line).amount * serviceUnits(line),
+    0,
+  );
   const discountAmount = Math.floor((serviceSubtotal * discountPct) / 100);
   const servicePayable = formatValue(serviceSubtotal - discountAmount);
   const serviceGst = gstApplied ? formatValue(servicePayable * 0.05) : 0;
   const serviceTotal = Math.round(servicePayable + serviceGst);
   const productSubtotal = products.reduce(
     (sum, p) => sum + (Number(p.price) || 0) * (Number(p.quantity) || 0),
-    0
+    0,
   );
   const totalPayable = Math.round(serviceTotal + productSubtotal);
   return {
@@ -126,9 +155,18 @@ export const computeTotals = ({ services, products, discount, gstApplied, servic
 export const summaryRowsFor = (t, { gstApplied, hasProducts }) =>
   [
     { label: "Services", value: rupees(t.grossServiceSubtotal) },
-    t.serviceLineDiscount > 0 && { label: "Service discounts", value: `− ${rupees(t.serviceLineDiscount)}` },
-    t.discountAmount > 0 && { label: `Discount (${t.discountPct}%)`, value: `− ${rupees(t.discountAmount)}` },
-    t.discountAmount > 0 && { label: "Subtotal", value: rupees(t.servicePayable) },
+    t.serviceLineDiscount > 0 && {
+      label: "Service discounts",
+      value: `− ${rupees(t.serviceLineDiscount)}`,
+    },
+    t.discountAmount > 0 && {
+      label: `Discount (${t.discountPct}%)`,
+      value: `− ${rupees(t.discountAmount)}`,
+    },
+    t.discountAmount > 0 && {
+      label: "Subtotal",
+      value: rupees(t.servicePayable),
+    },
     gstApplied && { label: "Service GST", value: rupees(t.serviceGst) },
     hasProducts && { label: "Service total", value: rupees(t.serviceTotal) },
     hasProducts && { label: "Products", value: rupees(t.productSubtotal) },
@@ -137,15 +175,24 @@ export const summaryRowsFor = (t, { gstApplied, hasProducts }) =>
 // The discount % to use once membership `m` is applied, or undefined to leave
 // the current one. Daily/birthday/anniversary memberships take the best of
 // those; flat ones set their own; switching off a flat one clears it.
-export const membershipDiscount = (m, { current, previous, dob, aniversary }) => {
+export const membershipDiscount = (
+  m,
+  { current, previous, dob, aniversary },
+) => {
   if (Object.prototype.hasOwnProperty.call(m, "dailyDiscount")) {
-    const today = Math.max(Number(current) || 0, m.dailyDiscount?.[`${getDayOfToday()}`] || 0);
-    const { hasBirthday, hasAnniversary } = getBirthDayAndAnniversary(dob, aniversary);
+    const today = Math.max(
+      Number(current) || 0,
+      m.dailyDiscount?.[`${getDayOfToday()}`] || 0,
+    );
+    const { hasBirthday, hasAnniversary } = getBirthDayAndAnniversary(
+      dob,
+      aniversary,
+    );
     return Math.max(
       today,
       (hasBirthday ? m.bdDiscount : 0) || 0,
       (hasAnniversary ? m.anvDiscount : 0) || 0,
-      Number(current) || 0
+      Number(current) || 0,
     );
   }
   if (m.discount) return m.discount;
@@ -159,7 +206,8 @@ export const membershipDiscount = (m, { current, previous, dob, aniversary }) =>
 // center }`. So every button sets its own padding, colour and radius, every
 // field its own vertical padding (py-0, or a 36px select clips its text), and
 // headings their own alignment.
-export const CARD = "rounded-[10px] border border-lightGray bg-white shadow-tab";
+export const CARD =
+  "rounded-[10px] border border-lightGray bg-white shadow-tab";
 export const LABEL = "mb-1 block text-xs font-medium text-secondary";
 export const CONTROL =
   "h-10 w-full rounded-lg border border-primaryGray bg-white px-3 py-0 text-sm text-gray2 outline-none transition-colors focus:border-ternary focus:ring-2 focus:ring-ternary/20 disabled:bg-secondaryGray";
@@ -199,7 +247,11 @@ const repointSplit = (next, prev) => {
   return withSplit(next, {
     mode: prev.splitMode,
     entries: [
-      { staffId: next.staffId, staffName: next.staffName, share: round6(main.share + (own?.share || 0)) },
+      {
+        staffId: next.staffId,
+        staffName: next.staffName,
+        share: round6(main.share + (own?.share || 0)),
+      },
       ...others.filter((c) => c.staffId !== next.staffId),
     ],
   });
@@ -207,7 +259,10 @@ const repointSplit = (next, prev) => {
 
 const splitSummary = (line, lineTotal) =>
   (line.staffSplit || [])
-    .map((c) => `${(c.staffName || "Staff").split(" ")[0]} ${rupees(round2(c.share * lineTotal))}`)
+    .map(
+      (c) =>
+        `${(c.staffName || "Staff").split(" ")[0]} ${rupees(round2(c.share * lineTotal))}`,
+    )
     .join(" · ");
 
 // The cart: a header and one row per line, or a hint when it is empty.
@@ -224,6 +279,7 @@ export const CartItems = ({
   onDuplicateService,
   renderServiceDetails,
   servicesLocked = false,
+  retailProducts,
   emptyHint = "Tick services or products below to add them here",
 }) => {
   // The service row whose split dialog is open.
@@ -263,9 +319,13 @@ export const CartItems = ({
             disabled={servicesLocked}
             staffOptions={staffOptionsFor(staffData, line)}
             invalid={showErrors && serviceLineInvalid(line)}
-            onChange={(field, value) => onLineChange("service", index, field, value)}
+            onChange={(field, value) =>
+              onLineChange("service", index, field, value)
+            }
             onRemove={() => onRemove("service", index)}
-            onDuplicate={onDuplicateService && (() => onDuplicateService(index))}
+            onDuplicate={
+              onDuplicateService && (() => onDuplicateService(index))
+            }
             onSplit={() => setSplitIndex(index)}
             details={renderServiceDetails?.(line, index)}
           />
@@ -275,10 +335,17 @@ export const CartItems = ({
             key={`p-${productKey(line)}-${index}`}
             kind="product"
             line={line}
+            retailLimit={
+              retailProducts === undefined
+                ? undefined
+                : retailQuantityLimit(products, index, retailProducts)
+            }
             showGst={showGst}
             staffOptions={staffOptionsFor(staffData, line)}
             invalid={showErrors && productLineInvalid(line)}
-            onChange={(field, value) => onLineChange("product", index, field, value)}
+            onChange={(field, value) =>
+              onLineChange("product", index, field, value)
+            }
             onRemove={() => onRemove("product", index)}
           />
         ))}
@@ -311,21 +378,34 @@ const CartRow = ({
   onDuplicate,
   onSplit,
   details,
+  retailLimit,
 }) => {
   const isService = kind === "service";
   const perRowUnit = isService && onDuplicate;
-  const qty = perRowUnit ? 1 : isService ? lineQty(line) : Number(line.quantity) || 0;
-  const lineTotal = (isService ? serviceDiscountAmounts(line).net : Number(line.price) || 0) * qty;
+  const qty = perRowUnit
+    ? 1
+    : isService
+      ? lineQty(line)
+      : Number(line.quantity) || 0;
+  const lineTotal =
+    (isService ? serviceDiscountAmounts(line).net : Number(line.price) || 0) *
+    qty;
   const name = isService ? line.miniSubcategory || line.name : line.name;
   const subtitle = isService
     ? [line.category, line.subCategory].filter(Boolean).join(" · ")
     : line.brand;
-  const bad = (cond) => (invalid && cond ? "border-red-500" : "border-primaryGray");
+  const bad = (cond) =>
+    invalid && cond ? "border-red-500" : "border-primaryGray";
 
   return (
-    <li className={`${rowGrid(showGst)} items-center px-1 py-3 ${disabled ? "opacity-60" : ""}`}>
+    <li
+      className={`${rowGrid(showGst)} items-center px-1 py-3 ${!isService ? "md:pb-10" : ""} ${disabled ? "opacity-60" : ""}`}
+    >
       <div className="col-span-5 min-w-0 md:col-span-1">
-        <p className="truncate text-sm font-medium capitalize text-gray2" title={name}>
+        <p
+          className="truncate text-sm font-medium capitalize text-gray2"
+          title={name}
+        >
           {name}
         </p>
         <p className="truncate text-xs text-secondary">
@@ -369,18 +449,26 @@ const CartRow = ({
               disabled={disabled || !line.staffId || !Number(line.price)}
               aria-haspopup="dialog"
               aria-label={`${line.staffSplit ? "Change split of" : "Split"} ${name} between staff`}
-              title={line.staffId ? "Split between staff" : "Pick a staff member first"}
-              className={`grid h-9 w-9 shrink-0 place-items-center rounded-md border p-0 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${line.staffSplit
-                ? "border-ternary bg-ternary text-white hover:bg-ternary/90"
-                : "border-primaryGray bg-white text-ternary hover:bg-ternary/10"
-                }`}
+              title={
+                line.staffId
+                  ? "Split between staff"
+                  : "Pick a staff member first"
+              }
+              className={`grid h-9 w-9 shrink-0 place-items-center rounded-md border p-0 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                line.staffSplit
+                  ? "border-ternary bg-ternary text-white hover:bg-ternary/90"
+                  : "border-primaryGray bg-white text-ternary hover:bg-ternary/10"
+              }`}
             >
               <MdCallSplit className="h-4 w-4" />
             </button>
           )}
         </div>
         {isService && line.staffSplit && (
-          <p className="mt-1 truncate text-[11px] text-ternary" title={splitSummary(line, lineTotal)}>
+          <p
+            className="mt-1 truncate text-[11px] text-ternary"
+            title={splitSummary(line, lineTotal)}
+          >
             Split: {splitSummary(line, lineTotal)}
           </p>
         )}
@@ -402,6 +490,23 @@ const CartRow = ({
             </button>
           </div>
         </div>
+      ) : !isService ? (
+        <div className="relative col-span-2 md:col-span-1">
+          <span className="text-[11px] text-secondary md:hidden">Qty</span>
+          <QuantitySelector
+            label={`Quantity of ${name}`}
+            value={line.quantity ?? 1}
+            unit="units"
+            disabled={disabled || retailLimit === 0}
+            max={retailLimit}
+            onChange={(value) => onChange("quantity", value)}
+          />
+          {retailLimit !== undefined && (
+            <span className="block text-[11px] text-secondary md:absolute md:left-0 md:top-full md:mt-5">
+              Max {retailLimit}
+            </span>
+          )}
+        </div>
       ) : (
         <label className="col-span-2 md:col-span-1">
           <span className="text-[11px] text-secondary md:hidden">Qty</span>
@@ -419,23 +524,32 @@ const CartRow = ({
         </label>
       )}
       <div className="col-span-2 md:col-span-1">
-      <label>
-        <span className="text-[11px] text-secondary md:hidden">Price</span>
-        <input
-          type="number"
-          min={0}
-          inputMode="decimal"
-          aria-label="Price"
-          value={line.price}
-          disabled={disabled}
-          onChange={(e) => onChange("price", e.target.value)}
-          className={`${CELL} ${bad(!Number(line.price))}`}
-        />
-      </label>
-      {isService && <ServiceDiscountInput line={line} disabled={disabled} className="mt-2" onChange={value => onChange("serviceDiscountPercentage", value)} />}
+        <label>
+          <span className="text-[11px] text-secondary md:hidden">Price</span>
+          <input
+            type="number"
+            min={0}
+            inputMode="decimal"
+            aria-label="Price"
+            value={line.price}
+            disabled={disabled}
+            onChange={(e) => onChange("price", e.target.value)}
+            className={`${CELL} ${bad(!Number(line.price))}`}
+          />
+        </label>
+        {isService && (
+          <ServiceDiscountInput
+            line={line}
+            disabled={disabled}
+            className="mt-2"
+            onChange={(value) => onChange("serviceDiscountPercentage", value)}
+          />
+        )}
       </div>
       {isService ? (
-        showGst && <span className="hidden text-sm text-ternaryGray md:block">—</span>
+        showGst && (
+          <span className="hidden text-sm text-ternaryGray md:block">—</span>
+        )
       ) : (
         <label className="col-span-2 md:col-span-1">
           <span className="text-[11px] text-secondary md:hidden">GST</span>
@@ -454,12 +568,19 @@ const CartRow = ({
         </label>
       )}
       <p
-        className={`text-right text-sm font-semibold text-gray2 md:col-span-1 ${isService ? "col-span-2 self-end pb-2 md:self-auto md:pb-0" : "col-span-6"
-          }`}
+        className={`text-right text-sm font-semibold text-gray2 md:col-span-1 ${
+          isService
+            ? "col-span-2 self-end pb-2 md:self-auto md:pb-0"
+            : "col-span-6"
+        }`}
       >
         {rupees(lineTotal)}
       </p>
-      {details && <div className="col-span-6 min-w-0 md:order-last md:col-span-full">{details}</div>}
+      {details && (
+        <div className="col-span-6 min-w-0 md:order-last md:col-span-full">
+          {details}
+        </div>
+      )}
     </li>
   );
 };
@@ -469,14 +590,22 @@ export const editLine = (lines, index, field, value, staffData) =>
   lines.map((l, i) => {
     if (i !== index) return l;
     if (field === "staff") {
-      return repointSplit({ ...l, ...withStaff(staffData.find((s) => s._id === value)) }, l);
+      return repointSplit(
+        { ...l, ...withStaff(staffData.find((s) => s._id === value)) },
+        l,
+      );
     }
     if (field === "split") return withSplit(l, value);
     if (field === "quantity") {
-      return { ...l, quantity: value === "" ? "" : Math.max(1, parseInt(value) || 1) };
+      return {
+        ...l,
+        quantity: value === "" ? "" : Math.max(1, parseInt(value) || 1),
+      };
     }
-    if (field === "price") return { ...l, price: value === "" ? "" : Math.max(0, +value) };
-    if (field === "serviceDiscountPercentage") return { ...l, serviceDiscountPercentage: value };
+    if (field === "price")
+      return { ...l, price: value === "" ? "" : Math.max(0, +value) };
+    if (field === "serviceDiscountPercentage")
+      return { ...l, serviceDiscountPercentage: value };
     if (field === "gst") return { ...l, gst: +value };
     return l;
   });
@@ -510,12 +639,18 @@ export const ItemPicker = ({
   const pickerStaff = staffData.find((s) => s._id === staffId);
 
   const servicesMatching = useMemo(() => {
-    const has = (...fields) => !q || fields.some((f) => String(f || "").toLowerCase().includes(q));
+    const has = (...fields) =>
+      !q ||
+      fields.some((f) =>
+        String(f || "")
+          .toLowerCase()
+          .includes(q),
+      );
     return services.filter((s) => has(s.name, s.category, s.subCategory));
   }, [services, q]);
   const visibleServices = useMemo(
     () => servicesMatching.filter((s) => !s.gender || s.gender === gender),
-    [servicesMatching, gender]
+    [servicesMatching, gender],
   );
   const otherGenderCount = servicesMatching.length - visibleServices.length;
 
@@ -530,15 +665,27 @@ export const ItemPicker = ({
   }, [visibleServices]);
 
   const visibleProducts = useMemo(() => {
-    const has = (...fields) => !q || fields.some((f) => String(f || "").toLowerCase().includes(q));
+    const has = (...fields) =>
+      !q ||
+      fields.some((f) =>
+        String(f || "")
+          .toLowerCase()
+          .includes(q),
+      );
     return products.filter((p) => has(p.name, p.brand));
   }, [products, q]);
 
   let list;
   if (loading && services.length === 0 && products.length === 0) {
-    list = <p className="px-3 py-6 text-center text-sm text-secondary">Loading…</p>;
+    list = (
+      <p className="px-3 py-6 text-center text-sm text-secondary">Loading…</p>
+    );
   } else if (type === "service" && servicesLocked) {
-    list = <p className="px-3 py-6 text-center text-sm text-secondary">{servicesLocked}</p>;
+    list = (
+      <p className="px-3 py-6 text-center text-sm text-secondary">
+        {servicesLocked}
+      </p>
+    );
   } else if (type === "service") {
     list =
       serviceGroups.length === 0 ? (
@@ -581,7 +728,9 @@ export const ItemPicker = ({
   } else {
     list =
       visibleProducts.length === 0 ? (
-        <p className="px-3 py-6 text-center text-sm text-secondary">No products match.</p>
+        <p className="px-3 py-6 text-center text-sm text-secondary">
+          No products match.
+        </p>
       ) : (
         visibleProducts.map((p) => {
           const count = productCount(p);
@@ -636,7 +785,11 @@ export const ItemPicker = ({
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={type === "service" ? "Search services or categories" : "Search products or brands"}
+            placeholder={
+              type === "service"
+                ? "Search services or categories"
+                : "Search products or brands"
+            }
             className={`${CONTROL} pl-10`}
           />
         </div>
@@ -655,8 +808,11 @@ export const ItemPicker = ({
                 type="button"
                 aria-pressed={gender === value}
                 onClick={() => onGenderChange(value)}
-                className={`rounded-none px-4 py-0 text-sm font-medium transition-colors ${gender === value ? "bg-ternary text-white" : "bg-white text-gray2 hover:bg-secondaryGray"
-                  }`}
+                className={`rounded-none px-4 py-0 text-sm font-medium transition-colors ${
+                  gender === value
+                    ? "bg-ternary text-white"
+                    : "bg-white text-gray2 hover:bg-secondaryGray"
+                }`}
               >
                 {label}
               </button>
@@ -667,7 +823,9 @@ export const ItemPicker = ({
 
       <p className="mt-2 text-xs text-secondary">
         Ticked items go to{" "}
-        <span className="font-medium text-gray2">{pickerStaff?.name || "no staff yet"}</span>
+        <span className="font-medium text-gray2">
+          {pickerStaff?.name || "no staff yet"}
+        </span>
         {!pickerStaff && " (pick one above, or per row in the cart)"}
       </p>
 
@@ -680,14 +838,29 @@ export const ItemPicker = ({
 
 // A button inside a <label> does not toggle the label's checkbox (it is
 // interactive content), so "Add again" can sit in the row.
-const PickRow = ({ checked, count = 0, title, subtitle, price, onToggle, onAddAgain }) => (
+const PickRow = ({
+  checked,
+  count = 0,
+  title,
+  subtitle,
+  price,
+  onToggle,
+  onAddAgain,
+}) => (
   <label
-    className={`flex cursor-pointer items-center gap-2 border-b border-lightGray/70 px-3 py-2.5 last:border-b-0 sm:gap-3 ${checked ? "bg-ternary/5" : "bg-white hover:bg-secondaryGray/60"
-      }`}
+    className={`flex cursor-pointer items-center gap-2 border-b border-lightGray/70 px-3 py-2.5 last:border-b-0 sm:gap-3 ${
+      checked ? "bg-ternary/5" : "bg-white hover:bg-secondaryGray/60"
+    }`}
   >
     <span className="min-w-0 flex-1">
-      <span className="block truncate text-sm capitalize text-gray2">{title}</span>
-      {subtitle && <span className="block truncate text-xs text-secondary">{subtitle}</span>}
+      <span className="block truncate text-sm capitalize text-gray2">
+        {title}
+      </span>
+      {subtitle && (
+        <span className="block truncate text-xs text-secondary">
+          {subtitle}
+        </span>
+      )}
     </span>
     {checked && (
       <button
@@ -709,7 +882,9 @@ const PickRow = ({ checked, count = 0, title, subtitle, price, onToggle, onAddAg
         ×{count}
       </span>
     )}
-    <span className="shrink-0 text-sm font-medium text-gray2">{rupees(price)}</span>
+    <span className="shrink-0 text-sm font-medium text-gray2">
+      {rupees(price)}
+    </span>
     <input
       type="checkbox"
       checked={checked}
@@ -724,7 +899,10 @@ export const TotalsList = ({ rows, totalPayable, creditUsed }) => (
   <>
     <dl className="mt-4 space-y-1.5 text-sm">
       {rows.map((row) => (
-        <div key={row.label} className="flex items-center justify-between gap-3">
+        <div
+          key={row.label}
+          className="flex items-center justify-between gap-3"
+        >
           <dt className="text-secondary">{row.label}</dt>
           <dd className="font-medium text-gray2">{row.value}</dd>
         </div>
@@ -732,12 +910,16 @@ export const TotalsList = ({ rows, totalPayable, creditUsed }) => (
     </dl>
     <div className="mt-3 flex items-baseline justify-between border-t border-lightGray pt-3">
       <span className="font-semibold text-gray2">Payable</span>
-      <span className="text-xl font-bold text-ternary">{rupees(totalPayable)}</span>
+      <span className="text-xl font-bold text-ternary">
+        {rupees(totalPayable)}
+      </span>
     </div>
     {creditUsed > 0 && (
       <div className="mt-1 flex items-center justify-between text-sm">
         <span className="text-secondary">Membership credit used</span>
-        <span className="font-medium text-secondaryGreen">− {rupees(creditUsed)}</span>
+        <span className="font-medium text-secondaryGreen">
+          − {rupees(creditUsed)}
+        </span>
       </div>
     )}
   </>
@@ -766,15 +948,21 @@ const SplitDialog = ({ line, units, staffData, onSave, onClose }) => {
   const name = line.miniSubcategory || line.name;
   const lineTotal = serviceDiscountAmounts(line).net * units;
   const main = { staffId: line.staffId, staffName: line.staffName };
-  const storedNames = new Map((line.staffSplit || []).map((c) => [c.staffId, c.staffName]));
-  const startMode = lineTotal === 0 || line.splitMode === "percent" ? "percent" : "amount";
+  const storedNames = new Map(
+    (line.staffSplit || []).map((c) => [c.staffId, c.staffName]),
+  );
+  const startMode =
+    lineTotal === 0 || line.splitMode === "percent" ? "percent" : "amount";
 
   const [mode, setMode] = useState(startMode);
   const [rows, setRows] = useState(() => {
     const others = (line.staffSplit || []).slice(1);
     if (others.length === 0) return [{ staffId: "", value: "" }];
     const whole = startMode === "amount" ? lineTotal : 100;
-    return others.map((c) => ({ staffId: c.staffId, value: String(round2(c.share * whole)) }));
+    return others.map((c) => ({
+      staffId: c.staffId,
+      value: String(round2(c.share * whole)),
+    }));
   });
   const [tried, setTried] = useState(false);
 
@@ -791,7 +979,8 @@ const SplitDialog = ({ line, units, staffData, onSave, onClose }) => {
 
   const whole = mode === "amount" ? lineTotal : 100;
   const show = (n) => (mode === "amount" ? rupees(round2(n)) : `${round2(n)}%`);
-  const asRupees = (n) => rupees(round2(mode === "amount" ? n : (n * lineTotal) / 100));
+  const asRupees = (n) =>
+    rupees(round2(mode === "amount" ? n : (n * lineTotal) / 100));
   const othersTotal = rows.reduce((sum, r) => sum + (Number(r.value) || 0), 0);
   const mainValue = round2(whole - othersTotal);
 
@@ -817,7 +1006,10 @@ const SplitDialog = ({ line, units, staffData, onSave, onClose }) => {
   }
 
   const optionsFor = (i) => {
-    const taken = new Set([main.staffId, ...rows.filter((_, j) => j !== i).map((r) => r.staffId)]);
+    const taken = new Set([
+      main.staffId,
+      ...rows.filter((_, j) => j !== i).map((r) => r.staffId),
+    ]);
     const list = staffData.filter((s) => !taken.has(s._id));
     const current = rows[i].staffId;
     if (current && !staffData.some((s) => s._id === current)) {
@@ -826,10 +1018,11 @@ const SplitDialog = ({ line, units, staffData, onSave, onClose }) => {
     return list;
   };
   const canAddRow = staffData.some(
-    (s) => s._id !== main.staffId && !rows.some((r) => r.staffId === s._id)
+    (s) => s._id !== main.staffId && !rows.some((r) => r.staffId === s._id),
   );
 
-  const setRow = (i, patch) => setRows((prev) => prev.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const setRow = (i, patch) =>
+    setRows((prev) => prev.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const switchMode = (next) => {
     if (next === mode) return;
     setRows((prev) =>
@@ -837,12 +1030,16 @@ const SplitDialog = ({ line, units, staffData, onSave, onClose }) => {
         r.value === ""
           ? r
           : {
-            ...r,
-            value: String(
-              round2(next === "percent" ? (Number(r.value) / lineTotal) * 100 : (Number(r.value) * lineTotal) / 100)
-            ),
-          }
-      )
+              ...r,
+              value: String(
+                round2(
+                  next === "percent"
+                    ? (Number(r.value) / lineTotal) * 100
+                    : (Number(r.value) * lineTotal) / 100,
+                ),
+              ),
+            },
+      ),
     );
     setMode(next);
   };
@@ -852,7 +1049,10 @@ const SplitDialog = ({ line, units, staffData, onSave, onClose }) => {
     if (error) return;
     const others = rows.map((r) => ({
       staffId: r.staffId,
-      staffName: staffData.find((s) => s._id === r.staffId)?.name || storedNames.get(r.staffId) || "",
+      staffName:
+        staffData.find((s) => s._id === r.staffId)?.name ||
+        storedNames.get(r.staffId) ||
+        "",
       share: round6(Number(r.value) / whole),
     }));
     const mainShare = round6(1 - others.reduce((sum, c) => sum + c.share, 0));
@@ -873,12 +1073,17 @@ const SplitDialog = ({ line, units, staffData, onSave, onClose }) => {
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 id="split-title" className="text-left text-lg font-semibold text-gray2">
+            <h2
+              id="split-title"
+              className="text-left text-lg font-semibold text-gray2"
+            >
               Split between staff
             </h2>
             <p className="mt-0.5 text-sm text-secondary">
-              <span className="font-medium capitalize text-gray2">{name}</span> · {rupees(lineTotal)}
-              {units > 1 && ` (${units} × ${rupees(serviceDiscountAmounts(line).net)}, each split the same way)`}
+              <span className="font-medium capitalize text-gray2">{name}</span>{" "}
+              · {rupees(lineTotal)}
+              {units > 1 &&
+                ` (${units} × ${rupees(serviceDiscountAmounts(line).net)}, each split the same way)`}
             </p>
           </div>
           <button
@@ -893,7 +1098,11 @@ const SplitDialog = ({ line, units, staffData, onSave, onClose }) => {
 
         <div className="mt-4 flex items-center justify-between gap-3">
           <span className="text-sm text-secondary">Split by</span>
-          <div role="group" aria-label="Split by" className="inline-flex h-9 overflow-hidden rounded-lg border border-primaryGray">
+          <div
+            role="group"
+            aria-label="Split by"
+            className="inline-flex h-9 overflow-hidden rounded-lg border border-primaryGray"
+          >
             {[
               ["amount", "Amount ₹"],
               ["percent", "Percent %"],
@@ -914,10 +1123,16 @@ const SplitDialog = ({ line, units, staffData, onSave, onClose }) => {
         <ul className="mt-3 space-y-2">
           <li className="flex items-center gap-2 rounded-lg bg-secondaryGray/60 px-3 py-2">
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium text-gray2">{main.staffName || "Main staff"}</span>
-              <span className="block text-xs text-secondary">Main staff · keeps the rest</span>
+              <span className="block truncate text-sm font-medium text-gray2">
+                {main.staffName || "Main staff"}
+              </span>
+              <span className="block text-xs text-secondary">
+                Main staff · keeps the rest
+              </span>
             </span>
-            <span className={`shrink-0 text-sm font-semibold ${mainValue > 0 ? "text-gray2" : "text-red-600"}`}>
+            <span
+              className={`shrink-0 text-sm font-semibold ${mainValue > 0 ? "text-gray2" : "text-red-600"}`}
+            >
               {show(mainValue)}
             </span>
           </li>
@@ -952,7 +1167,9 @@ const SplitDialog = ({ line, units, staffData, onSave, onClose }) => {
               </div>
               <button
                 type="button"
-                onClick={() => setRows((prev) => prev.filter((_, j) => j !== i))}
+                onClick={() =>
+                  setRows((prev) => prev.filter((_, j) => j !== i))
+                }
                 aria-label={`Remove staff ${i + 2}`}
                 className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-transparent p-0 text-red-600 hover:bg-red-50"
               >
@@ -964,7 +1181,9 @@ const SplitDialog = ({ line, units, staffData, onSave, onClose }) => {
 
         <button
           type="button"
-          onClick={() => setRows((prev) => [...prev, { staffId: "", value: "" }])}
+          onClick={() =>
+            setRows((prev) => [...prev, { staffId: "", value: "" }])
+          }
           disabled={!canAddRow}
           className="mt-2 flex items-center gap-1 rounded-md bg-transparent px-2 py-1 text-sm font-medium text-ternary hover:bg-ternary/10 disabled:cursor-not-allowed disabled:opacity-40"
         >
@@ -976,12 +1195,16 @@ const SplitDialog = ({ line, units, staffData, onSave, onClose }) => {
         ) : (
           <p className="mt-3 text-sm text-secondary">
             Credited: {main.staffName} {asRupees(mainValue)}
-            {rows.map((r) => ` · ${staffData.find((s) => s._id === r.staffId)?.name || storedNames.get(r.staffId)} ${asRupees(Number(r.value))}`)}
+            {rows.map(
+              (r) =>
+                ` · ${staffData.find((s) => s._id === r.staffId)?.name || storedNames.get(r.staffId)} ${asRupees(Number(r.value))}`,
+            )}
           </p>
         )}
         <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          The bill and invoice show {main.staffName || "the main staff"}. The split only changes how this
-          service is credited in staff reports, any bill discount comes off each share in proportion.
+          The bill and invoice show {main.staffName || "the main staff"}. The
+          split only changes how this service is credited in staff reports, any
+          bill discount comes off each share in proportion.
         </p>
 
         <div className="mt-4 flex flex-wrap items-center justify-end gap-2">

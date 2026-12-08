@@ -17,7 +17,7 @@ const columns = [
   { id: "unit", name: "Unit" },
   { id: "stockQuantity", name: "Opening Balance", get: row => quantity(row.stockQuantity) },
   { id: "receivedBal", name: "Received", get: row => quantity(row.receivedBal) },
-  { id: "usedBal", name: "Consumed", get: row => quantity(row.usedBal) },
+  { id: "usedBal", name: "Consumed", get: row => row.type === "Retail" && row.usedBal != null ? `${quantity(row.usedBal)} units` : quantity(row.usedBal) },
   { id: "finalBal", name: "Closing Balance", get: row => quantity(row.finalBal) },
   { id: "closingValue", name: "Closing Value", get: row => money(row.closingValue) },
 ];
