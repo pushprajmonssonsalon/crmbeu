@@ -57,10 +57,10 @@ export default function CustomizedInvoiceWiseTables({headings,data,ref}) {
               </StyledTableCell>
               <StyledTableCell >{row?.invoiceId}</StyledTableCell>
               <StyledTableCell >Service</StyledTableCell>
-              <StyledTableCell >{row?.subTotal - (row?.discount|| 0)}</StyledTableCell>
+              <StyledTableCell >{row.discountCalculationVersion === 2 ? row.serviceNetSubtotal : row?.subTotal - (row?.discount|| 0)}</StyledTableCell>
               <StyledTableCell >{row?.membershipCreditUsed}</StyledTableCell>
-              <StyledTableCell>{row?.subTotal - (row?.discount|| 0)}</StyledTableCell>
-              <StyledTableCell>{((row?.subTotal - (row?.discount|| 0))*0.18).toFixed(2)}</StyledTableCell>
+              <StyledTableCell>{row.discountCalculationVersion === 2 ? row.serviceSubTotal : row?.subTotal - (row?.discount|| 0)}</StyledTableCell>
+              <StyledTableCell>{row.discountCalculationVersion === 2 ? row.serviceGst : ((row?.subTotal - (row?.discount|| 0))*0.18).toFixed(2)}</StyledTableCell>
             </StyledTableRow>
           ))
             

@@ -7,6 +7,7 @@ import { useSearchParams } from "react-router-dom";
 import exportToExcel from "../../utils/exportToExcel";
 import GridRows from "../pagination/gridRows";
 import Pagination from "../pagination";
+import { savedInvoiceFinancials } from "../../utils/reportFinancials";
 
 const InvoiceWise = () => {
   
@@ -106,6 +107,7 @@ const InvoiceWise = () => {
     { name: "Invoice No.", id: "invoiceId" },
     { name: "Service/Product", id: "services" }, // or other relevant field
     { name: "Price", id: "price" },
+    { name: 'Product Discount', id: 'productDiscount' },
     { name: "Membership Redemption", id: "membershipCreditUsed" },
     { name: "Cash", id: "Cash" }, // Special handling needed based on payment method
     { name: "Upi", id: "Upi" }, // Special handling needed based on payment method
@@ -173,14 +175,15 @@ const InvoiceWise = () => {
             "Service/Product"
             : elm?.services?.length > 0 ? "Service"
               : elm?.products?.length > 0 ? "Product" : "",
-          Price: subTotal,
+          Price: savedInvoiceFinancials(elm)?.total ?? subTotal,
+          ProductDiscount: elm.productDiscount || 0,
           MembershipRedemption: elm?.membershipCreditUsed,
           Cash: Cash,
           Upi: Upi,
           Online: Online,
           Card: Card,
-          Net: netAmount,
-          Gst: gst,
+          Net: savedInvoiceFinancials(elm)?.net ?? netAmount,
+          Gst: savedInvoiceFinancials(elm)?.gst ?? gst,
           Invoice: elm?.invoiceUrl
 
         }
@@ -250,7 +253,7 @@ const InvoiceWise = () => {
                 <tr key={index}>
                   {headings.map((heading, idx) => {
                     let {id}=heading
-                    let  value =row[id];
+                    let  value =id === 'productDiscount' ? row.productDiscount || 0 : row[id];
                     let apppintmentDate=row["createdAt"];
                     let products = row?.products?.length>0?row.products.reduce((acc,curr)=>acc+(curr.price*curr.quantity),0):0;
                     let {baseAmount=0, gstAmount=0,finalAmount=0}=calculateGst(row.subTotal - (row?.discount || 0),apppintmentDate);
@@ -271,9 +274,9 @@ const InvoiceWise = () => {
                             : row?.services?.length > 0 ? "Service"
                               : row?.products?.length > 0 ? "Product" : ""
                         ) : id === "netAmount" ? (
-                          (netAmount||0)
+                          (savedInvoiceFinancials(row)?.net ?? netAmount ?? 0)
                         ) : id === "gstAmount" ? (
-                           gst
+                           savedInvoiceFinancials(row)?.gst ?? gst
                         ) : id === "invoiceUrl" ? (
                           <FaFilePdf
                             className="text-2xl text-black font-bold cursor-pointer"
@@ -288,7 +291,7 @@ const InvoiceWise = () => {
                           )?.amount) || 0
                         ) : id === "createdAt" ?
                           formatDateToFull(row[id], false)
-                          : id === "price" ? formatValue(subTotal) : (
+                          : id === "price" ? formatValue(savedInvoiceFinancials(row)?.total ?? subTotal) : (
                             formatValue(value)
                           )}
                       </td>

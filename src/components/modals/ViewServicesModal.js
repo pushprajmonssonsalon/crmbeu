@@ -36,14 +36,23 @@ const ChildComponent = ({ closeModal, data, modalRef }) => {
     { name: "Price", id: "price", get: getServiceRate },
     { name: "Discount", id: "serviceDiscountPercentage", get: row => `${Number(row.serviceDiscountPercentage) || 0}% (₹${Number(row.serviceDiscountAmount) || 0})` },
     { name: "Net Price", id: "netPrice", get: row => isAppBooking ? row.appPrice ?? row.price : row.price },
+    ...(data?.discountCalculationVersion === 2 ? [
+      { name: 'Qty', id: 'quantity', get: row => row.quantity || 1 },
+      { name: 'Row Discount', id: 'serviceRowDiscount' },
+      { name: 'Row Total', id: 'serviceRowTotal' },
+    ] : []),
   ];
 
   const prodCols = [
     { name: "Name", id: "name" },
-    { name: "Price", id: "price" },
+    { name: "Price", id: "price", get: row => row.productOriginalPrice ?? row.price },
     { name: "Brand", id: "brand" },
     { name: "Quantity", id: "quantity" },
     { name: "Staff", id: "staffName", get: getStaffName },
+    ...((data?.products || []).some(row => row.productDiscountCalculationVersion === 1) ? [
+      { name: 'Discount', id: 'productRowDiscount', get: row => `${Number(Number(row.productDiscountPercentage || 0).toFixed(6))}% (₹${row.productRowDiscount || 0})` },
+      { name: 'Net Total', id: 'productRowTotal', get: row => row.productRowTotal ?? Number(row.price || 0) * Number(row.quantity || 0) },
+    ] : []),
   ];
 
   const prodQuanCols = [

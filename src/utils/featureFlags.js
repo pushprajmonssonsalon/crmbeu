@@ -1,0 +1,1 @@
+export const SERVICE_DISCOUNT_INPUT_ENABLED = true;

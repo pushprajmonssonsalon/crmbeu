@@ -3,6 +3,11 @@ import Modal from "react-modal";
 import toast from "react-hot-toast";
 import { consumptionGroups } from "../../utils/productConsumption";
 import ServiceDiscountInput from "../ServiceDiscountInput";
+import { SERVICE_DISCOUNT_INPUT_ENABLED } from "../../utils/featureFlags";
+import OverallDiscountInput from "../OverallDiscountInput";
+import ProductDiscountInput from '../ProductDiscountInput';
+import { bulkProductDiscount, hydrateProductDiscount, setProductDiscount, rebaseProductDiscount, productTotals, productDiscountEnabled, productPayload, productDraft } from '../../utils/productDiscount';
+import { bulkDiscount, setServiceDiscount, rebaseServiceDiscount, v2Financials } from "../../utils/serviceDiscount";
 import { hydrateServiceDiscount, serializeServiceDiscount, serviceDiscountAmounts, validServiceDiscount } from "../../utils/serviceDiscount";
 import {
   formatDateToFull,
@@ -54,6 +59,11 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
   const [services, setServices] = useState([]);
   const [products, setProducts] = useState([]);
   const [discountPer, setDiscountPer] = useState(0);
+  const [overallDiscountType, setOverallDiscountType] = useState('percentage');
+  const [overallProductDiscountType, setOverallProductDiscountType] = useState('percentage');
+  const [overallProductDiscountValue, setOverallProductDiscountValue] = useState(0);
+  const [productDiscountVersion, setProductDiscountVersion] = useState();
+  const isV2 = appointment?.discountCalculationVersion === 2;
   const [payments, setPayments] = useState([]);
   const [staffData, setStaffData] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -75,11 +85,15 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
         staffName: s.staffName || s.satffName || "",
       }))
     );
-    setProducts(appointment.products || []);
+    setProducts((appointment.products || []).map(hydrateProductDiscount));
+    setOverallProductDiscountType(appointment.overallProductDiscountType || 'percentage');
+    setOverallProductDiscountValue(appointment.overallProductDiscountValue || 0);
+    setProductDiscountVersion(appointment.productDiscountCalculationVersion);
     setDiscountPer(
-      appointment.discountPercentage ??
+      appointment.discountCalculationVersion === 2 ? appointment.overallDiscountValue || 0 : appointment.discountPercentage ??
         (subTotal ? formatValue(((appointment.discount || 0) * 100) / subTotal) : 0)
     );
+    setOverallDiscountType(appointment.overallDiscountType || 'percentage');
     const stored = appointment.paymentMethod || [];
     setPayments(
       stored.length
@@ -105,24 +119,51 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
     }
   });
 
-  const updateRow = (setRows) => (index, patch) =>
-    setRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
-  const updateService = updateRow(setServices);
-  const updateProduct = updateRow(setProducts);
+  const updateService = (index, patch) => setServices(prev => prev.map((row, i) => {
+    if (i !== index) return row;
+    if (!isV2) return { ...row, ...patch };
+    if (patch.serviceDiscountPercentage !== undefined) return setServiceDiscount(row, 'percentage', patch.serviceDiscountPercentage);
+    if (patch.serviceDiscountAmount !== undefined) return setServiceDiscount(row, 'fixed', patch.serviceDiscountAmount);
+    if (patch.price !== undefined) return rebaseServiceDiscount(row, { price: Math.max(0, Number(patch.price) || 0) });
+    return { ...row, ...patch };
+  }));
+  const applyOverallDiscount = (type, value) => {
+    try {
+      setServices(bulkDiscount(services, type, value));
+      setOverallDiscountType(type); setDiscountPer(value);
+    } catch (error) { toast.error(error.message); }
+  };
+  const updateProduct = (index, patch) => setProducts(previous => previous.map((row, i) => {
+    if (i !== index) return row;
+    if (patch.productDiscountPercentage !== undefined) return setProductDiscount(productDraft(row), 'percentage', patch.productDiscountPercentage);
+    if (patch.productRowDiscount !== undefined) return setProductDiscount(productDraft(row), 'fixed', patch.productRowDiscount);
+    if (patch.price !== undefined && row.productDiscountCalculationVersion === 1) return rebaseProductDiscount(row, { price: patch.price });
+    return { ...row, ...patch };
+  }));
+  const applyOverallProductDiscount = (type, value) => {
+    try {
+      setProducts(bulkProductDiscount(products.map(productDraft), type, value));
+      setProductDiscountVersion(1); setOverallProductDiscountType(type); setOverallProductDiscountValue(value);
+    } catch (error) { toast.error(error.message); }
+  };
   const staffPatch = (staffId) => ({
     staffId,
     staffName: staffOptions.find((s) => s._id === staffId)?.name || "",
   });
 
-  const gstApplied = localStorage.getItem("gstApplied") === "true";
+  const gstApplied = isV2 ? appointment.serviceGstExclusive ?? localStorage.getItem("gstApplied") === "true" : localStorage.getItem("gstApplied") === "true";
+  const productOptions = { overallProductDiscountType, overallProductDiscountValue: Number(overallProductDiscountValue) || 0, productDiscountCalculationVersion: productDiscountVersion };
+  const billDateTime = `${billDate || splitAppointmentDate(appointment.appointmentDate).date}T${billTime || '00:00'}:00.000Z`;
+  const v2 = isV2 ? v2Financials(services, products, billDateTime, gstApplied, overallDiscountType, discountPer, productOptions) : null;
+  const productFin = productDiscountEnabled({ ...productOptions, products }) ? productTotals(products, billDateTime, productOptions) : null;
   const subTotalServices = services.reduce((acc, s) => acc + serviceDiscountAmounts(s).net, 0);
-  const grossServices = services.reduce((acc, s) => acc + (Number(s.price) || 0), 0);
-  const lineDiscount = services.reduce((acc, s) => acc + serviceDiscountAmounts(s).amount, 0);
-  const serviceDiscount = Math.floor(subTotalServices * ((Number(discountPer) || 0) / 100));
+  const grossServices = isV2 ? v2.subTotal : services.reduce((acc, s) => acc + (Number(s.price) || 0), 0);
+  const lineDiscount = isV2 ? v2.discount : services.reduce((acc, s) => acc + serviceDiscountAmounts(s).amount, 0);
+  const serviceDiscount = isV2 ? 0 : Math.floor(subTotalServices * ((Number(discountPer) || 0) / 100));
   const totalService = formatValue(subTotalServices - serviceDiscount || 0);
-  const serviceGst = gstApplied ? formatValue(totalService * 0.05) : 0;
-  const serviceTotal = Math.round(totalService + serviceGst);
-  const productTotal = products.reduce(
+  const serviceGst = isV2 ? v2.serviceGst : gstApplied ? formatValue(totalService * 0.05) : 0;
+  const serviceTotal = isV2 ? v2.serviceTotal : Math.round(totalService + serviceGst);
+  const productTotal = productFin ? productFin.productTotal : products.reduce(
     (acc, p) => acc + (Number(p.price) || 0) * (Number(p.quantity) || 0),
     0
   );
@@ -160,7 +201,7 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
     }
     if (services.some(s => !validServiceDiscount(s))) return toast.error("Service discounts must be between 0 and 100%.");
     const discount = Number(discountPer);
-    if (!(discount >= 0 && discount <= 100)) return toast.error("Discount must be between 0 and 100%");
+    if (!(discount >= 0 && ((isV2 && overallDiscountType === 'fixed') || discount <= 100))) return toast.error("Invalid discount");
     if (payments.some((m) => !(Number(m.amount) >= 0))) return toast.error("Payment amounts can't be negative");
     if (Math.abs(remaining) > 0.01) {
       return toast.error(
@@ -188,6 +229,8 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
       productSubTotal: split.productBaseAmountTotal || 0,
       productTotal: split.productTotal || 0,
       total,
+      ...(v2 || {}),
+      ...(productFin ? productPayload({ ...productFin, totalDiscount: (isV2 ? v2.discount : serviceDiscount) + productFin.productDiscount }) : {}),
       paymentMethod: payments.map((m) => ({ name: m.name, amount: Number(m.amount) || 0 })),
     };
 
@@ -220,10 +263,12 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
 
   const summary = [
     { label: "Services", value: formatValue(grossServices) },
-    lineDiscount > 0 && { label: "Service discounts", value: formatValue(lineDiscount), minus: true },
-    { label: "Discount", value: serviceDiscount, minus: true },
+    (isV2 || lineDiscount > 0) && { label: isV2 ? "Actual total discount" : "Service discounts", value: formatValue(lineDiscount), minus: true },
+    !isV2 && { label: "Discount", value: serviceDiscount, minus: true },
     gstApplied && { label: "Service GST", value: formatValue(serviceGst) },
     { label: "Service Total", value: serviceTotal },
+    productFin && { label: 'Original products', value: productFin.productGrossSubtotal },
+    productFin && { label: 'Product discounts', value: productFin.productDiscount, minus: true },
     products.length > 0 && { label: "Products", value: formatValue(productTotal) },
     { label: "Bill Total", value: total, strong: true },
   ].filter(Boolean);
@@ -298,7 +343,7 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
         {services.map((row, i) => (
           <div
             key={i}
-            className="grid grid-cols-1 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1fr)] gap-2 rounded-xl border border-gray-200 p-3"
+            className={`grid grid-cols-1 ${SERVICE_DISCOUNT_INPUT_ENABLED ? "sm:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]" : "sm:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1fr)]"} gap-2 rounded-xl border border-gray-200 p-3`}
           >
             <label className="flex flex-col gap-1">
               <span className={labelClass}>Service</span>
@@ -322,8 +367,8 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
                 onChange={(e) => updateService(i, { price: e.target.value })}
               />
             </label>
-            <ServiceDiscountInput line={row} onChange={value => updateService(i, { serviceDiscountPercentage: value })} />
-            {row.productConsumption?.length > 0 && <div className="sm:col-span-3">
+            <ServiceDiscountInput line={row} inputClassName="!h-[42px]" onChange={value => updateService(i, { serviceDiscountPercentage: value })} onAmountChange={isV2 ? value => updateService(i, { serviceDiscountAmount: value }) : undefined} />
+            {row.productConsumption?.length > 0 && <div className={SERVICE_DISCOUNT_INPUT_ENABLED ? "sm:col-span-4" : "sm:col-span-3"}>
               <ConsumptionSummary rows={row.productConsumption} label={`Products consumed for ${row[row.nameKey] || `Service ${i + 1}`}`} />
             </div>}
           </div>
@@ -345,7 +390,7 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
             {products.map((row, i) => (
               <div
                 key={i}
-                className="grid grid-cols-1 sm:grid-cols-[minmax(0,2fr)_minmax(0,0.7fr)_minmax(0,1.5fr)_minmax(0,1fr)] gap-2 rounded-xl border border-gray-200 p-3"
+                className="grid grid-cols-1 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,.5fr)_minmax(0,1fr)_minmax(0,.8fr)_minmax(0,1.5fr)] gap-2 rounded-xl border border-gray-200 p-3"
               >
                 <label className="flex flex-col gap-1">
                   <span className={labelClass}>Product</span>
@@ -369,6 +414,8 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
                     onChange={(e) => updateProduct(i, { price: e.target.value })}
                   />
                 </label>
+                <ProductDiscountInput line={row} inputClassName="!h-[42px]"
+                  onChange={(type, value) => updateProduct(i, { [type === 'fixed' ? 'productRowDiscount' : 'productDiscountPercentage']: value })} />
               </div>
             ))}
           </div>
@@ -377,7 +424,7 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
         <section>
-          <label className="flex flex-col gap-1 mb-4 max-w-[200px]">
+          {isV2 ? <OverallDiscountInput type={overallDiscountType} value={discountPer} onChange={applyOverallDiscount} /> : <label className="flex flex-col gap-1 mb-4 max-w-[200px]">
             <span className={labelClass}>Service Discount (%)</span>
             <input
               type="number"
@@ -387,7 +434,9 @@ const EditBillModal = ({ appointment, onClose, onSaved }) => {
               value={discountPer}
               onChange={(e) => setDiscountPer(e.target.value)}
             />
-          </label>
+          </label>}
+          {products.length > 0 && <OverallDiscountInput label="Overall products discount" ariaPrefix="Overall products discount"
+            type={overallProductDiscountType} value={overallProductDiscountValue} onChange={applyOverallProductDiscount} />}
           <dl className="rounded-xl bg-gray-50 p-4 text-sm flex flex-col gap-2">
             {summary.map((row) => (
               <div key={row.label} className={`flex justify-between ${row.strong ? "font-semibold text-black border-t border-gray-200 pt-2" : "text-gray-700"}`}>

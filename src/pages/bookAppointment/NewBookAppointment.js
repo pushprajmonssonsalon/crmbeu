@@ -1,9 +1,13 @@
 import { membershipValid } from "../../utils/membershipValidity";
 import useRetailProducts from "../../utils/hooks/useRetailProducts";
 import { validateRetailStock } from "../../utils/retailStock";
+import OverallDiscountInput from "../../components/OverallDiscountInput";
+import { bulkProductDiscount, productDraft } from '../../utils/productDiscount';
 import {
   serializeServiceDiscount,
   validServiceDiscount,
+  bulkDiscount,
+  expandDiscountServices,
 } from "../../utils/serviceDiscount";
 import { v4 as uuid } from "uuid";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -88,9 +92,7 @@ const MIN_CLIENT_QUERY = 2;
 const todayISO = () => moment().format("YYYY-MM-DD");
 
 export const expandServicesForBooking = (lines) =>
-  lines.flatMap((line) =>
-    Array.from({ length: lineQty(line) }, () => ({ ...line, quantity: 1 })),
-  );
+  expandDiscountServices(lines);
 
 // The backend searches with $regex, where a stray "(" or "+" fails the query.
 const cleanQuery = (q) => q.trim().replace(/[.*+?^${}()|[\]\\]/g, "");
@@ -115,8 +117,9 @@ const NewBookAppointment = ({ onTabChange }) => {
   const gstApplied = localStorage.getItem("gstApplied") === "true";
 
   const { parlorLoading, parlorData } = useSelector((s) => s.parlorReducer);
-  const cartServices =
+  const storedCartServices =
     useSelector((s) => s.serviceAddReducer.serviceData) || NONE;
+  const cartServices = useMemo(() => storedCartServices.map(row => ({ ...row, discountCalculationVersion: 2 })), [storedCartServices]);
   const cartProducts =
     useSelector((s) => s.ProductAddReducer.ProductData) || NONE;
   const catalogueServices = parlorData?.services || NONE;
@@ -150,6 +153,23 @@ const NewBookAppointment = ({ onTabChange }) => {
   // ---- discount / membership ----
   const [awardCashback, setAwardCashback] = useState(true);
   const [discount, setDiscount] = useState(0);
+  const [overallDiscountType, setOverallDiscountType] = useState('percentage');
+  const [overallProductDiscountType, setOverallProductDiscountType] = useState('percentage');
+  const [overallProductDiscountValue, setOverallProductDiscountValue] = useState(0);
+  const applyOverallProductDiscount = (type, value) => {
+    try {
+      dispatch(updateProducts(bulkProductDiscount(cartProducts.map(productDraft), type, value)));
+      setOverallProductDiscountType(type); setOverallProductDiscountValue(value);
+    } catch (error) { toast.error(error.message); }
+  };
+  const applyOverallDiscount = (type, value) => {
+    try {
+      const rows = bulkDiscount(cartServices, type, value);
+      dispatch(newUpdateService(rows));
+      setOverallDiscountType(type);
+      setDiscount(value);
+    } catch (error) { toast.error(error.message); }
+  };
   const [activeMembership, setActiveMembership] = useState({});
   const [membershipApplied, setMembershipApplied] = useState(false);
 
@@ -207,7 +227,7 @@ const NewBookAppointment = ({ onTabChange }) => {
   }, []);
 
   const resetMembership = () => {
-    if (membershipApplied) setDiscount(0);
+    if (membershipApplied) applyOverallDiscount('percentage', 0);
     setActiveMembership({});
     setMembershipApplied(false);
   };
@@ -399,12 +419,12 @@ const NewBookAppointment = ({ onTabChange }) => {
     const m = memberships.find((elm) => elm._id === id);
     if (!membershipValid(m, date)) return;
     const next = membershipDiscount(m, {
-      current: discount,
+      current: totals.discountPercentage,
       previous: activeMembership,
       dob: customerDetails.dob,
       aniversary: customerDetails.aniversary,
     });
-    if (next !== undefined) setDiscount(next);
+    if (next !== undefined) applyOverallDiscount('percentage', next);
     setActiveMembership(m);
     setMembershipApplied(true);
     toast.success("Membership applied");
@@ -416,11 +436,14 @@ const NewBookAppointment = ({ onTabChange }) => {
     products: cartProducts,
     discount,
     gstApplied,
+    discountCalculationVersion: 2,
+    appointmentDate: date,
+    overallDiscountType,
+    overallDiscountValue: discount,
+    overallProductDiscountType, overallProductDiscountValue: Number(overallProductDiscountValue) || 0,
+    productDiscountCalculationVersion: 1,
   });
   const {
-    discountPct,
-    serviceSubtotal: subtotalPrice,
-    discountAmount: countdiscount,
     servicePayable: payableAmount,
     serviceTotal,
     totalPayable,
@@ -609,7 +632,6 @@ const NewBookAppointment = ({ onTabChange }) => {
     const { name, phoneNumber, email, gender, gstNumber, note } =
       customerDetails;
     const data = {
-      services: expandedServices.map(serializeServiceDiscount),
       customer: {
         name,
         phoneNumber,
@@ -626,7 +648,7 @@ const NewBookAppointment = ({ onTabChange }) => {
         gstNumber,
         note,
       },
-      subTotal: subtotalPrice,
+      subTotal: totals.grossServiceSubtotal,
       serviceSubTotal: serviceSubTotal || 0,
       serviceGst: gst || 0,
       serviceTotal: totalForServices || 0,
@@ -640,8 +662,13 @@ const NewBookAppointment = ({ onTabChange }) => {
       isMembershipApplied: membershipApplied,
       membershipCreditUsed: membershipApplied ? membershipCreditUsed : 0,
       products: updatedProducts,
-      discount: +countdiscount,
-      discountPercentage: discountPct,
+      ...totals,
+      services: expandedServices.map(serializeServiceDiscount),
+      discount: totals.discount,
+      discountPercentage: totals.discountPercentage,
+      overallDiscountType,
+      overallDiscountValue: Number(discount) || 0,
+      discountCalculationVersion: 2,
       membershipId: activeMembership?._id,
     };
 
@@ -954,23 +981,9 @@ const NewBookAppointment = ({ onTabChange }) => {
               Summary
             </h2>
             <div className="grid grid-cols-2 gap-3 xl:grid-cols-1">
-              <label className="min-w-0">
-                <span className={LABEL}>Discount %</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={discount}
-                  onChange={(e) =>
-                    setDiscount(
-                      e.target.value === ""
-                        ? ""
-                        : Math.min(Math.max(+e.target.value, 0), 100),
-                    )
-                  }
-                  className={CONTROL}
-                />
-              </label>
+              <OverallDiscountInput type={overallDiscountType} value={discount} onChange={applyOverallDiscount} />
+              {cartProducts.length > 0 && <OverallDiscountInput label="Overall products discount" ariaPrefix="Overall products discount"
+                type={overallProductDiscountType} value={overallProductDiscountValue} onChange={applyOverallProductDiscount} />}
               <label className="min-w-0">
                 <span className={LABEL}>Membership</span>
                 <select

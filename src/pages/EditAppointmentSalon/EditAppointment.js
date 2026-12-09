@@ -1,10 +1,15 @@
 import { membershipValid } from "../../utils/membershipValidity";
+import { matchingBillMembership } from "../../utils/billMembership";
 import useRetailProducts from "../../utils/hooks/useRetailProducts";
 import { validateRetailStock } from "../../utils/retailStock";
+import OverallDiscountInput from "../../components/OverallDiscountInput";
+import { bulkProductDiscount, hydrateProductDiscount, productPayload, productDraft } from '../../utils/productDiscount';
 import {
   hydrateServiceDiscount,
   serializeServiceDiscount,
   validServiceDiscount,
+  bulkDiscount,
+  setServiceDiscount,
 } from "../../utils/serviceDiscount";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
@@ -97,6 +102,25 @@ const EditAppointment = () => {
   const [pickerStaffId, setPickerStaffId] = useState("");
   const [pickerGender, setPickerGender] = useState("F");
   const [discount, setDiscount] = useState(0);
+  const [overallDiscountType, setOverallDiscountType] = useState('percentage');
+  const [overallProductDiscountType, setOverallProductDiscountType] = useState('percentage');
+  const [overallProductDiscountValue, setOverallProductDiscountValue] = useState(0);
+  const [productDiscountVersion, setProductDiscountVersion] = useState();
+  const applyOverallProductDiscount = (type, value) => {
+    try {
+      setProducts(bulkProductDiscount(products.map(productDraft), type, value));
+      setProductDiscountVersion(1); setOverallProductDiscountType(type); setOverallProductDiscountValue(value);
+    } catch (error) { toast.error(error.message); }
+  };
+  const isV2 = appointment?.discountCalculationVersion === 2;
+  const applyOverallDiscount = (type, value) => {
+    if (creditLocked) return;
+    try {
+      setServices(bulkDiscount(services, type, value));
+      setOverallDiscountType(type);
+      setDiscount(value);
+    } catch (error) { toast.error(error.message); }
+  };
 
   // ---- membership (same rules as the old screen) ----
   const [memberships, setMemberships] = useState([]); // the client's active ones
@@ -141,15 +165,19 @@ const EditAppointment = () => {
         // GST box would display anyway.
         setProducts(
           (resp.products || []).map((p) => ({
-            ...p,
+            ...hydrateProductDiscount(p),
             staffId: p?.staffId || "",
             staffName: p?.staffName || p?.satffName || "",
             gst: p?.gst || 18,
           })),
         );
-        setDiscount(resp.discountPercentage || 0);
+        setDiscount(resp.discountCalculationVersion === 2 ? resp.overallDiscountValue || 0 : resp.discountPercentage || 0);
+        setOverallDiscountType(resp.overallDiscountType || 'percentage');
+        setOverallProductDiscountType(resp.overallProductDiscountType || 'percentage');
+        setOverallProductDiscountValue(resp.overallProductDiscountValue || 0);
+        setProductDiscountVersion(resp.productDiscountCalculationVersion);
         setMembershipApplied(!!resp.membershipUsed);
-        setActiveMembership(resp.userMembership || {});
+        setActiveMembership(resp.userMembership || matchingBillMembership(resp, resp.customer?.activeMembership || []) || { _id: resp.membershipId });
         setStoredCredit(Number(resp.membershipCreditUsed) || 0);
         setPickerGender(genderCode(resp.customer?.gender) || "F");
       },
@@ -174,8 +202,14 @@ const EditAppointment = () => {
     services,
     products,
     discount,
-    gstApplied,
+    gstApplied: isV2 ? appointment.serviceGstExclusive ?? gstApplied : gstApplied,
     serviceUnits: ONE_UNIT,
+    discountCalculationVersion: appointment?.discountCalculationVersion,
+    appointmentDate: appointment?.appointmentDate,
+    overallDiscountType,
+    overallDiscountValue: discount,
+    overallProductDiscountType, overallProductDiscountValue: Number(overallProductDiscountValue) || 0,
+    productDiscountCalculationVersion: productDiscountVersion,
   });
   const membershipCreditUsed = creditLocked
     ? storedCredit
@@ -201,12 +235,15 @@ const EditAppointment = () => {
     const m = memberships.find((elm) => elm._id === membershipId);
     if (!membershipValid(m, appointment?.appointmentDate)) return;
     const next = membershipDiscount(m, {
-      current: discount,
+      current: isV2 ? totals.discountPercentage : discount,
       previous: activeMembership,
       dob: appointment?.customer?.dob,
       aniversary: appointment?.customer?.aniversary,
     });
-    if (next !== undefined) setDiscount(next);
+    if (next !== undefined) {
+      if (isV2) applyOverallDiscount('percentage', next);
+      else setDiscount(next);
+    }
     setActiveMembership(m);
     setMembershipApplied(true);
   };
@@ -259,7 +296,7 @@ const EditAppointment = () => {
       setServices((prev) => prev.filter((l) => serviceKey(l) !== key));
       return;
     }
-    setServices((prev) => [...prev, newServiceLine(s, pickerStaff)]);
+    setServices((prev) => [...prev, newServiceLine(s, pickerStaff, appointment?.discountCalculationVersion || 1)]);
     setActiveConsumptionIndex(services.length);
   };
 
@@ -283,7 +320,7 @@ const EditAppointment = () => {
 
   // "Add again" in the picker: one more row of the item, for its own staff.
   const addServiceAgain = (s) => {
-    setServices((prev) => [...prev, newServiceLine(s, pickerStaff)]);
+    setServices((prev) => [...prev, newServiceLine(s, pickerStaff, appointment?.discountCalculationVersion || 1)]);
     setActiveConsumptionIndex(services.length);
   };
   const addProductAgain = (p) => {
@@ -330,7 +367,7 @@ const EditAppointment = () => {
       const { _id, ...copy } = prev[index];
       return [
         ...prev.slice(0, index + 1),
-        { ...copy, quantity: 1 },
+        isV2 ? setServiceDiscount({ ...copy, quantity: 1 }, 'percentage', 0) : { ...copy, quantity: 1 },
         ...prev.slice(index + 1),
       ];
     });
@@ -409,6 +446,9 @@ const EditAppointment = () => {
       products: updatedProducts,
       discount: totals.discountAmount,
       discountPercentage: totals.discountPct,
+      ...(isV2 && { ...totals, services: totals.services,
+        overallDiscountType, overallDiscountValue: Number(discount) || 0 }),
+      ...productPayload(totals),
     };
 
     setSaving(true);
@@ -604,7 +644,7 @@ const EditAppointment = () => {
               Summary
             </h2>
             <div className="grid grid-cols-2 gap-3 xl:grid-cols-1">
-              <label className="min-w-0">
+              {isV2 ? <OverallDiscountInput type={overallDiscountType} value={discount} onChange={applyOverallDiscount} disabled={creditLocked} /> : <label className="min-w-0">
                 <span className={LABEL}>Discount %</span>
                 <input
                   type="number"
@@ -621,7 +661,9 @@ const EditAppointment = () => {
                   }
                   className={CONTROL}
                 />
-              </label>
+              </label>}
+              {products.length > 0 && <OverallDiscountInput label="Overall products discount" ariaPrefix="Overall products discount"
+                type={overallProductDiscountType} value={overallProductDiscountValue} onChange={applyOverallProductDiscount} />}
               <label className="min-w-0">
                 <span className={LABEL}>Membership</span>
                 <select
