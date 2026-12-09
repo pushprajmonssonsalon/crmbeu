@@ -13,9 +13,12 @@ import {
   getDayOfToday,
 } from "../../utils/services";
 import ServiceDiscountInput from "../../components/ServiceDiscountInput";
+import ProductDiscountInput from "../../components/ProductDiscountInput";
+import { setProductDiscount, rebaseProductDiscount, productTotals, productDiscountEnabled, productDraft } from '../../utils/productDiscount';
+import productCore from '../../utils/productDiscountCore';
+import { SERVICE_DISCOUNT_INPUT_ENABLED } from "../../utils/featureFlags";
 import QuantitySelector from "../../components/QuantitySelector";
-import { serviceDiscountAmounts } from "../../utils/serviceDiscount";
-import { retailQuantityLimit } from "../../utils/retailStock";
+import { serviceDiscountAmounts, setServiceDiscount, rebaseServiceDiscount, v2Financials } from "../../utils/serviceDiscount";
 
 // The pieces the booking screen (NewBookAppointment.js) and the edit screen
 // (EditAppointmentSalon/EditAppointment.js) share, so a bill looks and adds up
@@ -57,7 +60,7 @@ export const lineQty = (line) => Math.max(1, parseInt(line?.quantity) || 1);
 export const rupees = (n) =>
   `₹${(Number(n) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
-export const serviceLineInvalid = (l) => !l.staffId || !Number(l.price);
+export const serviceLineInvalid = (l) => !l.staffId || l.price === '' || !Number.isFinite(Number(l.price)) || Number(l.price) < 0;
 export const productLineInvalid = (l) =>
   !l.staffId || !Number(l.price) || !Number(l.quantity) || !l.gst;
 
@@ -67,19 +70,22 @@ export const withStaff = (staff) => ({
 });
 
 // New cart lines for a catalogue service or product, going to `staff`.
-export const newServiceLine = (s, staff) => ({
+export const newServiceLine = (s, staff, version = 2) => ({
   ...s,
   miniSubcategory: s.name,
-  price: toPrice(s.price),
+  price: Number.isFinite(Number(s.price)) ? Number(s.price) : 1999,
   quantity: 1,
   serviceDiscountPercentage: 0,
+  discountCalculationVersion: version,
   productConsumption: [],
   ...withStaff(staff),
 });
 export const newProductLine = (p, staff) => ({
   ...p,
-  price: toPrice(p.price),
+  price: Number.isFinite(Number(p.price)) ? Number(p.price) : toPrice(p.price),
   quantity: 1,
+  productDiscountCalculationVersion: 1,
+  productDiscountPercentage: 0,
   gst: p?.gst || 18,
   ...withStaff(staff),
 });
@@ -114,7 +120,22 @@ export const computeTotals = ({
   discount,
   gstApplied,
   serviceUnits = lineQty,
+  discountCalculationVersion,
+  appointmentDate,
+  overallDiscountType,
+  overallDiscountValue,
+  overallProductDiscountType,
+  overallProductDiscountValue,
+  productDiscountCalculationVersion,
 }) => {
+  const productOptions = { overallProductDiscountType, overallProductDiscountValue, productDiscountCalculationVersion };
+  if (discountCalculationVersion === 2) {
+    const f = v2Financials(services, products, appointmentDate, gstApplied, overallDiscountType, overallDiscountValue, productOptions);
+    return { ...f, discountPct: f.discountPercentage, serviceSubtotal: f.serviceNetSubtotal,
+      grossServiceSubtotal: f.subTotal, serviceLineDiscount: f.discount, discountAmount: 0,
+      servicePayable: f.serviceNetSubtotal, serviceTotal: f.serviceTotal,
+      productSubtotal: f.productTotal, totalPayable: f.total };
+  }
   const discountPct = Math.min(Math.max(Number(discount) || 0, 0), 100);
   const serviceSubtotal = services.reduce(
     (sum, l) => sum + serviceDiscountAmounts(l).net * serviceUnits(l),
@@ -138,7 +159,7 @@ export const computeTotals = ({
     0,
   );
   const totalPayable = Math.round(serviceTotal + productSubtotal);
-  return {
+  const result = {
     discountPct,
     serviceSubtotal,
     grossServiceSubtotal,
@@ -150,10 +171,25 @@ export const computeTotals = ({
     productSubtotal,
     totalPayable,
   };
+  if (!productDiscountEnabled({ ...productOptions, products })) return result;
+  const product = productTotals(products, appointmentDate, productOptions);
+  return { ...result, ...product, totalDiscount: (Number(discountAmount) || 0) + product.productDiscount,
+    productSubtotal: product.productTotal, total: Math.round(serviceTotal + product.productTotal), totalPayable: Math.round(serviceTotal + product.productTotal) };
 };
 
 export const summaryRowsFor = (t, { gstApplied, hasProducts }) =>
-  [
+  t.discountCalculationVersion === 2 ? [
+    { label: 'Services', value: rupees(t.grossServiceSubtotal) },
+    { label: 'Actual total discount', value: `− ${rupees(t.serviceLineDiscount)}` },
+    { label: 'Discounted services', value: rupees(t.servicePayable) },
+    { label: 'Taxable services', value: rupees(t.serviceSubTotal) },
+    { label: t.serviceGstExclusive ? 'Service GST' : 'Service GST (included)', value: rupees(t.serviceGst) },
+    { label: 'Service total', value: rupees(t.serviceTotal) },
+    ...(hasProducts ? [
+      ...(t.productDiscountCalculationVersion === 1 ? [{ label: 'Original products', value: rupees(t.productGrossSubtotal) }, { label: 'Product discounts', value: `− ${rupees(t.productDiscount)}` }] : []),
+      { label: 'Products', value: rupees(t.productSubtotal) },
+    ] : []),
+  ] : [
     { label: "Services", value: rupees(t.grossServiceSubtotal) },
     t.serviceLineDiscount > 0 && {
       label: "Service discounts",
@@ -169,6 +205,8 @@ export const summaryRowsFor = (t, { gstApplied, hasProducts }) =>
     },
     gstApplied && { label: "Service GST", value: rupees(t.serviceGst) },
     hasProducts && { label: "Service total", value: rupees(t.serviceTotal) },
+    hasProducts && t.productDiscountCalculationVersion === 1 && { label: 'Original products', value: rupees(t.productGrossSubtotal) },
+    hasProducts && t.productDiscountCalculationVersion === 1 && { label: 'Product discounts', value: `− ${rupees(t.productDiscount)}` },
     hasProducts && { label: "Products", value: rupees(t.productSubtotal) },
   ].filter(Boolean);
 
@@ -215,8 +253,12 @@ const CELL =
   "h-9 w-full rounded-md border bg-white px-2 py-0 text-sm text-gray2 outline-none focus:border-ternary focus:ring-2 focus:ring-ternary/20 disabled:bg-secondaryGray disabled:text-secondary";
 // Only products carry a GST pick, so the GST column exists only while the
 // cart has a product in it.
-const rowGrid = (showGst) =>
-  showGst
+const rowGrid = (showGst, showDiscount = false) =>
+  showDiscount
+    ? showGst
+      ? "grid grid-cols-6 gap-x-2 gap-y-2 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.4fr)_minmax(0,.6fr)_minmax(0,.8fr)_minmax(0,1.5fr)_minmax(0,.6fr)_minmax(0,.8fr)_32px]"
+      : "grid grid-cols-6 gap-x-2 gap-y-2 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.4fr)_minmax(0,.6fr)_minmax(0,.9fr)_minmax(0,1.5fr)_minmax(0,.9fr)_32px]"
+    : showGst
     ? "grid grid-cols-6 gap-x-2 gap-y-2 md:grid-cols-[minmax(0,1fr)_176px_64px_96px_72px_88px_36px]"
     : "grid grid-cols-6 gap-x-2 gap-y-2 md:grid-cols-[minmax(0,1fr)_176px_64px_96px_88px_36px]";
 
@@ -279,7 +321,6 @@ export const CartItems = ({
   onDuplicateService,
   renderServiceDetails,
   servicesLocked = false,
-  retailProducts,
   emptyHint = "Tick services or products below to add them here",
 }) => {
   // The service row whose split dialog is open.
@@ -293,18 +334,20 @@ export const CartItems = ({
     );
   }
   const showGst = products.length > 0;
+  const showDiscount = (SERVICE_DISCOUNT_INPUT_ENABLED && services.length > 0) || products.length > 0;
   // Edit-screen rows are one unit each; booking rows carry a Qty.
   const unitsOf = (line) => (onDuplicateService ? 1 : lineQty(line));
   const splitting = splitIndex === null ? null : services[splitIndex];
   return (
     <>
       <div
-        className={`${rowGrid(showGst)} hidden border-b border-lightGray px-1 pb-2 text-xs font-medium uppercase tracking-wide text-ternaryGray md:grid`}
+        className={`${rowGrid(showGst, showDiscount)} hidden border-b border-lightGray px-1 pb-2 text-xs font-medium uppercase tracking-wide text-ternaryGray md:grid`}
       >
         <span>Item</span>
         <span>Staff</span>
         <span>Qty</span>
         <span>Price</span>
+        {showDiscount && <span>Discount</span>}
         {showGst && <span>GST</span>}
         <span className="text-right">Total</span>
         <span />
@@ -314,6 +357,7 @@ export const CartItems = ({
           <CartRow
             key={`s-${serviceKey(line)}-${index}`}
             kind="service"
+            showDiscount={showDiscount}
             line={line}
             showGst={showGst}
             disabled={servicesLocked}
@@ -334,12 +378,8 @@ export const CartItems = ({
           <CartRow
             key={`p-${productKey(line)}-${index}`}
             kind="product"
+            showDiscount={showDiscount}
             line={line}
-            retailLimit={
-              retailProducts === undefined
-                ? undefined
-                : retailQuantityLimit(products, index, retailProducts)
-            }
             showGst={showGst}
             staffOptions={staffOptionsFor(staffData, line)}
             invalid={showErrors && productLineInvalid(line)}
@@ -370,6 +410,7 @@ const CartRow = ({
   kind,
   line,
   showGst,
+  showDiscount,
   disabled = false,
   staffOptions,
   invalid,
@@ -378,7 +419,6 @@ const CartRow = ({
   onDuplicate,
   onSplit,
   details,
-  retailLimit,
 }) => {
   const isService = kind === "service";
   const perRowUnit = isService && onDuplicate;
@@ -388,8 +428,7 @@ const CartRow = ({
       ? lineQty(line)
       : Number(line.quantity) || 0;
   const lineTotal =
-    (isService ? serviceDiscountAmounts(line).net : Number(line.price) || 0) *
-    qty;
+    isService ? serviceDiscountAmounts(line).net * qty : line.productDiscountCalculationVersion === 1 ? productCore.serialize(productDraft(line)).productRowTotal : (Number(line.price) || 0) * qty;
   const name = isService ? line.miniSubcategory || line.name : line.name;
   const subtitle = isService
     ? [line.category, line.subCategory].filter(Boolean).join(" · ")
@@ -399,7 +438,7 @@ const CartRow = ({
 
   return (
     <li
-      className={`${rowGrid(showGst)} items-center px-1 py-3 ${!isService ? "md:pb-10" : ""} ${disabled ? "opacity-60" : ""}`}
+      className={`${rowGrid(showGst, showDiscount)} items-center px-1 py-3 ${!isService ? "md:pb-10" : ""} ${disabled ? "opacity-60" : ""}`}
     >
       <div className="col-span-5 min-w-0 md:col-span-1">
         <p
@@ -497,15 +536,9 @@ const CartRow = ({
             label={`Quantity of ${name}`}
             value={line.quantity ?? 1}
             unit="units"
-            disabled={disabled || retailLimit === 0}
-            max={retailLimit}
+            disabled={disabled}
             onChange={(value) => onChange("quantity", value)}
           />
-          {retailLimit !== undefined && (
-            <span className="block text-[11px] text-secondary md:absolute md:left-0 md:top-full md:mt-5">
-              Max {retailLimit}
-            </span>
-          )}
         </div>
       ) : (
         <label className="col-span-2 md:col-span-1">
@@ -534,18 +567,21 @@ const CartRow = ({
             value={line.price}
             disabled={disabled}
             onChange={(e) => onChange("price", e.target.value)}
-            className={`${CELL} ${bad(!Number(line.price))}`}
+            className={`${CELL} ${bad(isService ? line.price === '' || !Number.isFinite(Number(line.price)) || Number(line.price) < 0 : !Number(line.price))}`}
           />
         </label>
-        {isService && (
+      </div>
+      {showDiscount && (isService ? (
           <ServiceDiscountInput
             line={line}
             disabled={disabled}
-            className="mt-2"
+            className="col-span-6 md:col-span-1"
+            hideLabelOnDesktop
             onChange={(value) => onChange("serviceDiscountPercentage", value)}
+            onAmountChange={(value) => onChange("serviceDiscountAmount", value)}
           />
-        )}
-      </div>
+        ) : <ProductDiscountInput line={line} disabled={disabled} className="col-span-6 md:col-span-1" hideLabelOnDesktop
+          onChange={(type, value) => onChange(type === 'fixed' ? 'productRowDiscount' : 'productDiscountPercentage', value)} />)}
       {isService ? (
         showGst && (
           <span className="hidden text-sm text-ternaryGray md:block">—</span>
@@ -570,7 +606,7 @@ const CartRow = ({
       <p
         className={`text-right text-sm font-semibold text-gray2 md:col-span-1 ${
           isService
-            ? "col-span-2 self-end pb-2 md:self-auto md:pb-0"
+            ? "col-span-6 self-end pb-2 md:self-auto md:pb-0"
             : "col-span-6"
         }`}
       >
@@ -596,6 +632,14 @@ export const editLine = (lines, index, field, value, staffData) =>
       );
     }
     if (field === "split") return withSplit(l, value);
+    if (field === 'productDiscountPercentage' || field === 'productRowDiscount')
+      return setProductDiscount(productDraft(l), field === 'productRowDiscount' ? 'fixed' : 'percentage', value);
+    if (l.productDiscountCalculationVersion === 1 && ['price', 'quantity'].includes(field))
+      return rebaseProductDiscount(l, { [field]: value === '' ? '' : field === 'quantity' ? Math.max(1, parseInt(value) || 1) : Math.max(0, Number(value) || 0) });
+    if (l.discountCalculationVersion === 2 && (field === 'serviceDiscountPercentage' || field === 'serviceDiscountAmount'))
+      return setServiceDiscount(l, field === 'serviceDiscountAmount' ? 'fixed' : 'percentage', value);
+    if (l.discountCalculationVersion === 2 && (field === 'price' || field === 'quantity'))
+      return rebaseServiceDiscount(l, { [field]: field === 'quantity' ? Math.min(10000, Math.max(1, parseInt(value) || 1)) : Math.max(0, Number(value) || 0) });
     if (field === "quantity") {
       return {
         ...l,
@@ -606,6 +650,8 @@ export const editLine = (lines, index, field, value, staffData) =>
       return { ...l, price: value === "" ? "" : Math.max(0, +value) };
     if (field === "serviceDiscountPercentage")
       return { ...l, serviceDiscountPercentage: value };
+    if (field === 'serviceDiscountAmount')
+      return { ...l, serviceDiscountPercentage: Number(l.price) ? Number(value) / Number(l.price) * 100 : 0 };
     if (field === "gst") return { ...l, gst: +value };
     return l;
   });
@@ -716,7 +762,7 @@ export const ItemPicker = ({
                   count={count}
                   title={s.name}
                   subtitle={s.subCategory}
-                  price={toPrice(s.price)}
+                  price={Number.isFinite(Number(s.price)) ? Number(s.price) : toPrice(s.price)}
                   onToggle={() => onToggleService(s)}
                   onAddAgain={() => onAddServiceAgain(s)}
                 />

@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useLocation } from "react-router";
-import { calculateGst, calculateProductGst, formatDateToFull, formatValue, getApiCall } from "../../utils/services";
+import { calculateGst, calculateProductGst, formatDateToFull, formatValue, getApiCall, postApiData } from "../../utils/services";
+import { billMembershipDetails } from "../../utils/billMembership";
 import { useReactToPrint } from "react-to-print";
 import 'jspdf-autotable';
 import salonLogo from "../../images/logo2.png";
@@ -26,6 +27,23 @@ const AppointmentBills = () => {
 
 
   const data = location.state;
+  const [currentMemberships, setCurrentMemberships] = useState([]);
+  const membershipDetails = billMembershipDetails(data, currentMemberships);
+  const savedMembership = billMembershipDetails(data);
+  const needsMembershipLookup = data?.membershipCreditUsed > 0 &&
+    (savedMembership.creditsLeft == null || !savedMembership.name || savedMembership.amount == null);
+  const membershipPhone = data?.customer?.phoneNumber;
+  const membershipId = data?.membershipId;
+  useEffect(() => {
+    let active = true;
+    setCurrentMemberships([]);
+    if (needsMembershipLookup && membershipPhone && membershipId) {
+      postApiData("membership/getActiveMembershipOfUser", { phoneNumber: membershipPhone },
+        response => { if (active) setCurrentMemberships(response?.[0]?.activeMembership || []); },
+        () => {});
+    }
+    return () => { active = false; };
+  }, [needsMembershipLookup, membershipPhone, membershipId]);
 
 
   const otherMethod = [
@@ -48,6 +66,13 @@ const AppointmentBills = () => {
   // walk-in rate and must never drive an app receipt. CRM bookings only carry
   // `price`.
   const isAppBooking = data?.appointmentType === "app";
+  const isDiscountV2 = data?.discountCalculationVersion === 2;
+  const serviceRowHasDiscount = row => Number(row.serviceRowDiscount ?? row.serviceDiscountAmount ?? ((Number(row.price) || 0) * (Number(row.serviceDiscountPercentage) || 0) / 100)) > 0;
+  const productRowHasDiscount = row => Number(row.productRowDiscount ?? ((Number(row.productDiscountAmount) || 0) * (Number(row.quantity) || 0))) > 0;
+  const showServiceDiscountColumn = (data.services || []).some(serviceRowHasDiscount);
+  const showProductDiscountColumn = (data.products || []).some(productRowHasDiscount);
+  const hasServiceDiscount = Number(data.discount || 0) > 0 || showServiceDiscountColumn;
+  const hasProductDiscount = Number(data.productDiscount || 0) > 0 || showProductDiscountColumn;
   const getServiceRate = (service) => {
     const rate = isAppBooking
       ? service?.appPrice ?? service?.price
@@ -55,7 +80,7 @@ const AppointmentBills = () => {
     return parseFloat(rate) || 0;
   };
 
-  const serviceTotal = data.services.reduce((accumulator, service) => {
+  const serviceTotal = isDiscountV2 ? data.subTotal : data.services.reduce((accumulator, service) => {
     return accumulator + getServiceRate(service);
   }, 0);
   const checkZero = (value1, value2) => {
@@ -65,7 +90,7 @@ const AppointmentBills = () => {
   }
 
 
-  const productTotalPrice = data.products.reduce(
+  const productTotalPrice = data.productDiscountCalculationVersion === 1 ? data.productTotal : data.products.reduce(
     (accumulator, { price, quantity }) => {
       return accumulator + parseInt(quantity) * parseFloat(price);
     },
@@ -101,8 +126,8 @@ const AppointmentBills = () => {
     ? appServiceTotal
     : checkZero(data?.serviceTotal, finalAmount || 0);
 
-  const productSubTotal = data?.productSubTotal ? data?.productSubTotal : formatValue(productTotalPrice / 1.18);
-  const productGstTotal = data?.productGst ? data?.productGst : formatValue((productSubTotal * 0.18));
+  const productSubTotal = data.productDiscountCalculationVersion === 1 ? data.productSubTotal : data?.productSubTotal ? data?.productSubTotal : formatValue(productTotalPrice / 1.18);
+  const productGstTotal = data.productDiscountCalculationVersion === 1 ? data.productGst : data?.productGst ? data?.productGst : formatValue((productSubTotal * 0.18));
   // const paytax = Math.ceil(data.total / 1.05);
   const productFinalPayable = productTotalPrice
 
@@ -222,15 +247,15 @@ const AppointmentBills = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div className="text-black font-medium">Name:</div>
                 <div className="text-black font-medium text-right">
-                  {data?.userMembership?.name}
+                  {membershipDetails.name || "Unavailable"}
                 </div>
                 <div className="text-black font-medium">Amount:</div>
                 <div className="text-black font-medium text-right">
-                  {data?.userMembership?.amount}
+                  {membershipDetails.amount ?? "Unavailable"}
                 </div>
-                <div className="text-black font-medium">Coins Left:</div>
+                <div className="text-black font-medium">Coins Left{membershipDetails.currentBalance ? " (current)" : ""}:</div>
                 <div className="text-black font-medium text-right">
-                  {data?.userMembership?.creditsLeft}
+                  {membershipDetails.creditsLeft ?? "Unavailable"}
                 </div>
               </div>
             </div>
@@ -248,8 +273,9 @@ const AppointmentBills = () => {
                   <th class="text-bold text-black">ServiceName</th>
                   <th class="text-bold text-black">Category</th>
                   <th class="text-bold text-black">Rate</th>
-                  <th class="text-bold text-black">Discount</th>
+                  {showServiceDiscountColumn && <th className="text-bold text-black">Discount</th>}
                   <th class="text-bold text-black">Net Rate</th>
+                  {isDiscountV2 && <th className="text-bold text-black">Qty / Net Total</th>}
                   <th class="text-bold text-black">Employee Name</th>
                 </tr>
               </thead>
@@ -259,8 +285,9 @@ const AppointmentBills = () => {
                     <td>{item.miniSubcategory || item.name}</td>
                     <td>{item.category}</td>
                     <td>Rs.{isAppBooking ? getServiceRate(item) : item.serviceOriginalPrice ?? getServiceRate(item)}</td>
-                    <td>{Number(item.serviceDiscountPercentage) || 0}% (Rs.{Number(item.serviceDiscountAmount) || 0})</td>
+                    {showServiceDiscountColumn && <td>{serviceRowHasDiscount(item) ? <>{Number(item.serviceDiscountPercentage) > 0 && <>{Number(item.serviceDiscountPercentage)}% </>}(Rs.{Number(item.serviceDiscountAmount) || 0})</> : null}</td>}
                     <td>Rs.{getServiceRate(item)}</td>
+                    {isDiscountV2 && <td>{item.quantity || 1} / Rs.{item.serviceRowTotal}</td>}
                     <td class="">
                       {staffData?.find(staff => staff._id === item.staffId)?.name || item.staffName || item.satffName || ""}
                     </td>
@@ -279,13 +306,13 @@ const AppointmentBills = () => {
           {/* SERVICE DISCOUNT */}
           <div className="mt-2">
             <h1 className="text-center text-2xl font-bold bg-black text-white mb-4 p-2 ">
-              SERVICE DISCOUNT
+              {hasServiceDiscount ? 'SERVICE DISCOUNT' : 'SERVICE SUMMARY'}
             </h1>
             <div className="grid grid-cols-2 gap-3">
-              <div className="text-black font-medium">Discount:</div>
+              {Number(data.discount || 0) > 0 && <><div className="text-black font-medium">Discount:</div>
               <div className="text-black font-medium text-right">
                 Rs {data.discount}
-              </div>
+              </div></>}
               <div className="text-black font-medium">Taxable Service:</div>
               <div className="text-black font-medium text-right">
                 Rs {serviceSubTotal}
@@ -319,6 +346,7 @@ const AppointmentBills = () => {
                     <th class="text-bold">Name</th>
                     <th class="text-bold">Brand</th>
                     <th class="text-bold">Rate</th>
+                    {showProductDiscountColumn && <><th className="text-bold">Original Rate</th><th className="text-bold">Discount</th></>}
                     <th class="text-bold">Gst</th>
                     <th class="text-bold">QTY</th>
                     <th class="text-bold">Staff</th>
@@ -328,15 +356,16 @@ const AppointmentBills = () => {
                 <tbody>
                   {data?.products.map((item, index) => {
                     // 
-                    const totalPrice = item.quantity * item.price;
+                    const totalPrice = item.productDiscountCalculationVersion === 1 ? item.productRowTotal : item.quantity * item.price;
                     const { prodBaseAmount, prodGstAmount } = calculateProductGst(item.price)
-                    const rate = item?.baseAmount || prodBaseAmount || 0
-                    const gstAmount = (item?.gstAmount || prodGstAmount || 0)
+                    const rate = item.productDiscountCalculationVersion === 1 ? item.baseAmount : item?.baseAmount || prodBaseAmount || 0;
+                    const gstAmount = item.productDiscountCalculationVersion === 1 ? item.gstAmount : item?.gstAmount || prodGstAmount || 0;
                     return (
                       <tr className="text-black font-semibold">
                         <td>{item.name}</td>
                         <td>{item.brand}</td>
                         <td>Rs.{rate}</td>
+                        {showProductDiscountColumn && <><td>Rs.{item.productOriginalPrice ?? item.price}</td><td>{productRowHasDiscount(item) ? <>{Number(item.productDiscountPercentage) > 0 && <>{Number(Number(item.productDiscountPercentage).toFixed(6))}% </>}(Rs.{item.productRowDiscount || 0})</> : null}</td></>}
                         <td>Rs.{gstAmount}</td>
                         <td>{item.quantity}</td>
                         <td class="">
@@ -358,9 +387,11 @@ const AppointmentBills = () => {
             {/* PRODUCT DISCOUNT  */}
             <div className="mt-2">
               <h1 className="text-center text-2xl font-bold bg-black text-white mb-4 p-2">
-                PRODUCT DISCOUNT
+                {hasProductDiscount ? 'PRODUCT DISCOUNT' : 'PRODUCT SUMMARY'}
               </h1>
               <div className="grid grid-cols-2 gap-3">
+                {Number(data.productDiscount || 0) > 0 && <><div className="text-black font-medium">Original products:</div><div className="text-black font-medium text-right">Rs {data.productGrossSubtotal}</div>
+                  <div className="text-black font-medium">Product discounts:</div><div className="text-black font-medium text-right">Rs {data.productDiscount}</div></>}
                 <div className="text-black font-medium">Taxable Products:</div>
                 <div className="text-black font-medium text-right">
                   Rs {productSubTotal}

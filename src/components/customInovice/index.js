@@ -3,7 +3,12 @@ import { usePDF } from "react-to-pdf";
 import "./invoice.css";
 import { useLocation } from "react-router-dom";
 import { getApiCall } from "../../utils/services";
-export default function  InvoiceGenrator() {
+import AppointmentBills from '../bills';
+export default function InvoiceGenerator() {
+  const { state } = useLocation();
+  return state?.discountCalculationVersion === 2 || state?.productDiscountCalculationVersion === 1 ? <AppointmentBills /> : <LegacyInvoiceGenerator />;
+}
+function LegacyInvoiceGenerator() {
   const location = useLocation();
 
   const { toPDF, targetRef } = usePDF({ filename: "page.pdf" });
@@ -175,13 +180,13 @@ export default function  InvoiceGenrator() {
               <thead>
               <tr>
                 <th>Service Sub Total</th>
-                <th>Discount</th>
+                {Number(data.discount || 0) > 0 && <th>Discount</th>}
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <td>Rs.{serviceTaxable}</td>
-                  <td>Rs {data.discount}</td>
+                  {Number(data.discount || 0) > 0 && <td>Rs {data.discount}</td>}
                 </tr>
               </tbody>
             </table>

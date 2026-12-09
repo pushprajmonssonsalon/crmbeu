@@ -19,6 +19,7 @@ import exportToExcel from "../../utils/exportToExcel";
 import { CiExport } from "react-icons/ci";
 
 import { redemptionTotals, rupees } from "./redemption";
+import { reportServiceTax } from "../../utils/reportFinancials";
 
 const Report = () => {
   const [params] = useSearchParams();
@@ -57,6 +58,10 @@ const Report = () => {
   const [productTodayDistribution, setProductTodayDistribution] = useState([]);
   const [membershipCredit, setMembershipCredit] = useState([]);
   const [membershipTodayCredit, setMembershipTodayCredit] = useState([]);
+  const [savedFinancials, setSavedFinancials] = useState({});
+  const [savedTodayFinancials, setSavedTodayFinancials] = useState({});
+  const [productDiscountTotal, setProductDiscountTotal] = useState(0);
+  const [productTodayDiscountTotal, setProductTodayDiscountTotal] = useState(0);
 
   const { toPDF, targetRef } = usePDF({ filename: 'page.pdf' });
 
@@ -89,6 +94,8 @@ const Report = () => {
         setCompletedAppointments(completed)
 
         setServiceDistribution(resp?.serviceCategoryWiseRevenue);
+        setSavedFinancials(resp?.discountFinancialSummary || {});
+        setProductDiscountTotal(resp?.productDiscountTotal || 0);
         setCategoryWiseDistrubution(resp?.staffCategoryWiseRevenue)
         setAdvanceUsed(resp?.advanceUsed?.length > 0 ? parseFloat(resp?.advanceUsed[0]?.advanceUsed) : 0)
         setAdvanceRevenue(resp?.advanceRevenue?.length > 0 ? parseFloat(resp?.advanceRevenue[0]?.advanceRevenue) : 0)
@@ -154,52 +161,65 @@ const Report = () => {
   const totalPayment = paymentMethodReport?.reduce((acc, payment) => acc + payment.total, 0);
   const membershipRevenue = membershipSale?.length > 0 ? membershipSale[0]?.membershipRevenue : 0
   const totalDistribution = useMemo(() => {
+    if (savedFinancials.count) {
+      const legacy = reportServiceTax(serviceDistributionTotal - (savedFinancials.serviceNetSubtotal || 0), endDate);
+      return formatValue(Math.round(productDistributionTotal - (savedFinancials.productTotal || 0) + legacy.finalAmount) + savedFinancials.total);
+    }
     const { finalAmount } = calculateGst(serviceDistributionTotal, endDate);
     return Math.round(productDistributionTotal + finalAmount) || 0
-  }, [productDistributionTotal, serviceDistributionTotal, endDate])
+  }, [productDistributionTotal, serviceDistributionTotal, endDate, savedFinancials])
 
   const totalTodayDistribution = useMemo(() => {
 
     const endDate = new Date();
     endDate.setHours(23, 59, 59, 999);
+    if (savedTodayFinancials.count) {
+      const legacy = reportServiceTax(serviceTodayDistributionTotal - (savedTodayFinancials.serviceNetSubtotal || 0), endDate);
+      return formatValue(Math.round(productTodayDistributionTotal - (savedTodayFinancials.productTotal || 0) + legacy.finalAmount) + savedTodayFinancials.total);
+    }
     const { finalAmount } = calculateGst(serviceTodayDistributionTotal, endDate);
 
     return Math.round(productTodayDistributionTotal + finalAmount) || 0
-  }, [productTodayDistributionTotal, serviceTodayDistributionTotal])
+  }, [productTodayDistributionTotal, serviceTodayDistributionTotal, savedTodayFinancials])
 
   const gst = useMemo(() => {
-    const { gstAmount } = calculateGst(serviceDistributionTotal, endDate)
-    return Math.round(gstAmount)
+    return reportServiceTax(serviceDistributionTotal, endDate, savedFinancials, true).gstAmount;
 
-  }, [serviceDistributionTotal, endDate])
+  }, [serviceDistributionTotal, endDate, savedFinancials])
 
   const gstToday = useMemo(() => {
 
     const endDate = new Date();
     endDate.setHours(23, 59, 59, 999);
-    const { gstAmount } = calculateGst(serviceTodayDistributionTotal, endDate)
-    return Math.round(gstAmount)
-  }, [serviceTodayDistributionTotal, endDate])
+    return reportServiceTax(serviceTodayDistributionTotal, endDate, savedTodayFinancials, true).gstAmount;
+  }, [serviceTodayDistributionTotal, savedTodayFinancials])
 
   const netSales = useMemo(() => {
+    if (savedFinancials.count) {
+      const legacy = reportServiceTax(serviceDistributionTotal - (savedFinancials.serviceNetSubtotal || 0), endDate);
+      return formatValue(Math.round(legacy.baseAmount + productDistributionTotal - (savedFinancials.productTotal || 0)) + savedFinancials.serviceSubTotal + (savedFinancials.productTotal || 0));
+    }
     const { baseAmount } = calculateGst(serviceDistributionTotal, endDate);
     return Math.round(baseAmount + productDistributionTotal);
 
 
-  }, [serviceDistributionTotal, productDistributionTotal, endDate])
+  }, [serviceDistributionTotal, productDistributionTotal, endDate, savedFinancials])
   const netServiceSales = useMemo(() => {
-    const { baseAmount } = calculateGst(serviceDistributionTotal, endDate);
-    return Math.round(baseAmount);
+    return reportServiceTax(serviceDistributionTotal, endDate, savedFinancials, true).baseAmount;
 
 
-  }, [serviceDistributionTotal, endDate])
+  }, [serviceDistributionTotal, endDate, savedFinancials])
   const netTodaySales = useMemo(() => {
     const endDate = new Date();
     endDate.setHours(23, 59, 59, 999);
+    if (savedTodayFinancials.count) {
+      const legacy = reportServiceTax(serviceTodayDistributionTotal - (savedTodayFinancials.serviceNetSubtotal || 0), endDate);
+      return formatValue(Math.round(legacy.baseAmount + productTodayDistributionTotal - (savedTodayFinancials.productTotal || 0)) + savedTodayFinancials.serviceSubTotal + (savedTodayFinancials.productTotal || 0));
+    }
     const { baseAmount } = calculateGst(serviceTodayDistributionTotal, endDate)
     return Math.round(baseAmount + productTodayDistributionTotal);
 
-  }, [serviceTodayDistributionTotal, productTodayDistributionTotal])
+  }, [serviceTodayDistributionTotal, productTodayDistributionTotal, savedTodayFinancials])
 
   const hsnColumns = [
     { name: "Hsn Code", id: "hsnCode" },
@@ -230,6 +250,8 @@ const Report = () => {
         const completed = appointments?.length > 0 ? appointments.find((elm) => elm._id === 3)?.total : 0;
         setCompletedTodayAppointments(completed)
         setServiceTodayDistribution(resp?.serviceCategoryWiseRevenue);
+        setSavedTodayFinancials(resp?.discountFinancialSummary || {});
+        setProductTodayDiscountTotal(resp?.productDiscountTotal || 0);
         setMemberShipTodaySale(resp?.membershipSale);
         setProductTodayDistribution(resp?.productRevenueDistribution)
         setMembershipTodayCredit(resp?.membershipCreditUsed)
@@ -283,6 +305,7 @@ const Report = () => {
 
   }, [])
   const salesColumns = [
+    { name: 'Product Discount', value: productDiscountTotal, avg: calculateAvg(productDiscountTotal), today: productTodayDiscountTotal },
     {
       name: "Total Sale",
       value: totalDistribution,
@@ -363,21 +386,24 @@ const Report = () => {
 
   const hsnRows = {
     HsnCode: "999721",
-    GstRate: "5%",
+    GstRate: savedFinancials.count ? "As billed" : "5%",
     TaxableAmount: netServiceSales||0,
     MembershipCreditUsed: formatValue(credits)||0,
     AdvanceUsed: formatValue(advanceUsed)||0,
     TaxableAmount: netServiceSales||0,
     TotalTax: gst||0,
     CGST: formatValue(gst / 2)||0,
-    SGST: formatValue(gst / 2)||0,
+    SGST: savedFinancials.count ? formatValue(gst - formatValue(gst / 2)) : formatValue(gst / 2)||0,
     IGST: 0,
     Total: formatValue(netServiceSales + parseFloat(gst))||0,
   }
 
   const performanceRows = (categoryWiseDistrubution || []).map(({ _id, categories }) => {
     const sales = categories.reduce((sum, row) => sum + row.sumTotal, 0);
-    const { baseAmount } = calculateGst(sales, endDate);
+    const { baseAmount } = reportServiceTax(sales, endDate, {
+      serviceNetSubtotal: categories.reduce((n, row) => n + (row.v2Revenue || 0), 0),
+      serviceSubTotal: categories.reduce((n, row) => n + (row.v2Taxable || 0), 0),
+    });
     const target = getEmployeeSalary(_id.id) * 4 || 0;
     return { name: _id.name, sales: formatValue(sales), net: formatValue(baseAmount), target,
       performance: target ? formatValue(baseAmount * 100 / target) : 0, ...redemptionTotals(categories) };

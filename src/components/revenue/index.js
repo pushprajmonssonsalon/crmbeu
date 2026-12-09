@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { calculateGst, formatDate, formatValue, postApiData } from "../../utils/services";
+import { formatDate, formatValue, postApiData } from "../../utils/services";
 import exportToExcel from "../../utils/exportToExcel";
 import { FaAngleDown, FaCalendarAlt } from "react-icons/fa";
 import CustomDatePicker from "../customInput/CustomDatePicker";
 import { useSearchParams } from "react-router-dom";
 import GridRows from "../pagination/gridRows";
 import Pagination from "../pagination";
+import { reportServiceTax } from "../../utils/reportFinancials";
 
 
 const Revenue = () => {
@@ -86,10 +87,10 @@ const Revenue = () => {
   const handleExport = () => {
 
     const updatedRevenue = revenue.map((elm) => {
-  const { baseAmount, gstAmount, finalAmount } = calculateGst((elm.services), endDate);
+  const { baseAmount, gstAmount, finalAmount } = reportServiceTax(elm.services, endDate, elm.discountFinancialSummary);
 
       let products = elm?.products || 0;
-      let total = finalAmount + products;
+      let total = elm.discountFinancialSummary?.count ? elm.total : finalAmount + products;
       let subTotal = baseAmount + products
       let abv = Math.floor(total / elm?.appointment)
       return {
@@ -180,9 +181,9 @@ const Revenue = () => {
           <tbody>
             {paginatedData
               ?.map((row, index) => {
-                const {baseAmount,gstAmount,finalAmount}=calculateGst((row.services),endDate);
+                const {baseAmount,gstAmount,finalAmount}=reportServiceTax(row.services,endDate,row.discountFinancialSummary);
                 let products = row?.products||0;
-                let total=finalAmount+products;
+                let total=row.discountFinancialSummary?.count ? row.total : finalAmount+products;
                 let subTotal=baseAmount+products
                 let abv =Math.floor(total/row?.appointment)
                 return(
