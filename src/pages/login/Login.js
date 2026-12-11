@@ -121,7 +121,7 @@ const Login = () => {
       },
     );
     // axios
-    //   .post("http://localhost:4004/parlor/login", data)
+    //   .post("https://crm.smartsalon.in/parlor/login", data)
     //   .then((resp) => {
     //     if (resp) {
     //       localStorage.setItem("token", resp?.data?.data);

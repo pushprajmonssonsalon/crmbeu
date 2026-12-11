@@ -5,11 +5,41 @@ import { billMembershipDetails } from "../../utils/billMembership";
 import { useReactToPrint } from "react-to-print";
 import 'jspdf-autotable';
 import salonLogo from "../../images/logo2.png";
+import "./print.css";
 
+const PRINT_PREFERENCE_KEY = "salon-bill-print-format";
+const readPrintPreference = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PRINT_PREFERENCE_KEY) || "{}");
+    return {
+      format: saved.format === "receipt" ? "receipt" : "sheet",
+      width: Number(saved.width) >= 40 && Number(saved.width) <= 120 ? String(saved.width) : "80",
+    };
+  } catch {
+    return { format: "sheet", width: "80" };
+  }
+};
+
+
+const BillField = ({ label, children }) => (
+  <div className="bill-column-field">
+    <div className="text-black font-medium">{label}</div>
+    <div className="text-black font-medium text-right">{children}</div>
+  </div>
+);
 
 const AppointmentBills = () => {
   const location = useLocation();
   const contentToPrint = useRef(null);
+  const [printPreference, setPrintPreference] = useState(readPrintPreference);
+  const receiptWidth = Math.min(120, Math.max(40, Number(printPreference.width) || 80));
+  useEffect(() => {
+    try {
+      localStorage.setItem(PRINT_PREFERENCE_KEY, JSON.stringify({ ...printPreference, width: receiptWidth }));
+    } catch {
+      // Printing remains available when browser storage is disabled.
+    }
+  }, [printPreference, receiptWidth]);
 
   const [parlorDetails, setParlorDetails] = useState([]);
   const [staffData, setStaffData] = useState([]);
@@ -160,14 +190,34 @@ const AppointmentBills = () => {
 
   const handlePrint = useReactToPrint({
     documentTitle: "Apointment Bill",
-
+    pageStyle: `@page { size: auto; margin: ${printPreference.format === "receipt" ? "2mm" : "8mm"}; }
+      @media print { html, body { margin: 0 !important; padding: 0 !important; } }`,
     removeAfterPrint: true,
   });
   console.log("data-", data.services);
   return (
     <>
+      <div className="bill-print-controls">
+        <label>
+          Print format
+          <select aria-label="Bill print format" value={printPreference.format}
+            onChange={event => setPrintPreference(previous => ({ ...previous, format: event.target.value }))}>
+            <option value="sheet">Sheet (A4, A5 or other)</option>
+            <option value="receipt">Receipt roll</option>
+          </select>
+        </label>
+        {printPreference.format === "receipt" && <label>
+          Paper width (mm)
+          <input aria-label="Receipt paper width" type="number" min="40" max="120" step="1"
+            value={printPreference.width}
+            onChange={event => setPrintPreference(previous => ({ ...previous, width: event.target.value }))}
+            onBlur={() => setPrintPreference(previous => ({ ...previous, width: String(receiptWidth) }))} />
+        </label>}
+        <p>Choose the same paper size in your printer settings. Receipts support widths from 40 to 120 mm.</p>
+      </div>
       <div
-        className="px-5 py-4 flex flex-col w-full mx-auto"
+        className={`bill-document bill-document--${printPreference.format} px-5 py-4 flex flex-col w-full mx-auto`}
+        style={{ "--bill-receipt-width": `${receiptWidth}mm` }}
         ref={contentToPrint}
       >
         <div className=" bg-white mb-5  flex h-full justify-center items-center">
@@ -222,19 +272,10 @@ const AppointmentBills = () => {
           <h1 className="text-center text-2xl font-bold bg-black text-white mb-4 p-2">
             CUSTOMER DETAILS
           </h1>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="text-black font-medium">Name:</div>
-            <div className="text-black font-medium text-right">
-              {data?.customer?.name}
-            </div>
-            <div className="text-black font-medium">Contact No:</div>
-            <div className="text-black font-medium text-right">
-              {data.customer.phoneNumber}
-            </div>
-            {data?.customer?.gstNumber && <><div className="text-black font-medium">GSTIN:</div>
-              <div className="text-black font-medium text-right">
-                {data.customer.gstNumber}
-              </div></>}
+          <div className="bill-detail-columns bill-customer-columns grid grid-cols-2 gap-3">
+            <BillField label="Name:">{data?.customer?.name}</BillField>
+            <BillField label="Contact No:">{data.customer.phoneNumber}</BillField>
+            {data?.customer?.gstNumber && <BillField label="GSTIN:">{data.customer.gstNumber}</BillField>}
           </div>
         </div>
         {/* Membership  */}
@@ -282,13 +323,13 @@ const AppointmentBills = () => {
               <tbody className="text-black font-medium">
                 {data.services.map((item, index) => (
                   <tr key={index}>
-                    <td>{item.miniSubcategory || item.name}</td>
-                    <td>{item.category}</td>
-                    <td>Rs.{isAppBooking ? getServiceRate(item) : item.serviceOriginalPrice ?? getServiceRate(item)}</td>
-                    {showServiceDiscountColumn && <td>{serviceRowHasDiscount(item) ? <>{Number(item.serviceDiscountPercentage) > 0 && <>{Number(item.serviceDiscountPercentage)}% </>}(Rs.{Number(item.serviceDiscountAmount) || 0})</> : null}</td>}
-                    <td>Rs.{getServiceRate(item)}</td>
-                    {isDiscountV2 && <td>{item.quantity || 1} / Rs.{item.serviceRowTotal}</td>}
-                    <td class="">
+                    <td data-label="Service">{item.miniSubcategory || item.name}</td>
+                    <td data-label="Category">{item.category}</td>
+                    <td data-label="Rate">Rs.{isAppBooking ? getServiceRate(item) : item.serviceOriginalPrice ?? getServiceRate(item)}</td>
+                    {showServiceDiscountColumn && <td data-label="Discount">{serviceRowHasDiscount(item) ? <>{Number(item.serviceDiscountPercentage) > 0 && <>{Number(item.serviceDiscountPercentage)}% </>}(Rs.{Number(item.serviceDiscountAmount) || 0})</> : null}</td>}
+                    <td data-label="Net Rate">Rs.{getServiceRate(item)}</td>
+                    {isDiscountV2 && <td data-label="Qty / Net Total">{item.quantity || 1} / Rs.{item.serviceRowTotal}</td>}
+                    <td data-label="Employee" class="">
                       {staffData?.find(staff => staff._id === item.staffId)?.name || item.staffName || item.satffName || ""}
                     </td>
                   </tr>
@@ -308,28 +349,12 @@ const AppointmentBills = () => {
             <h1 className="text-center text-2xl font-bold bg-black text-white mb-4 p-2 ">
               {hasServiceDiscount ? 'SERVICE DISCOUNT' : 'SERVICE SUMMARY'}
             </h1>
-            <div className="grid grid-cols-2 gap-3">
-              {Number(data.discount || 0) > 0 && <><div className="text-black font-medium">Discount:</div>
-              <div className="text-black font-medium text-right">
-                Rs {data.discount}
-              </div></>}
-              <div className="text-black font-medium">Taxable Service:</div>
-              <div className="text-black font-medium text-right">
-                Rs {serviceSubTotal}
-              </div>
-              <div className="text-black font-medium">GST </div>
-              <div className="text-black font-medium text-right">
-                Rs {serviceGst}
-              </div>
-
-              <div className="text-black font-medium">Total:</div>
-              <div className="text-black font-medium text-right">
-                Rs {serviceFinalAmount}
-              </div>
-              <div className="text-black font-medium">Membership Credit Used:</div>
-              <div className="text-black font-medium text-right">
-                - Rs {data.membershipCreditUsed}
-              </div>
+            <div className="bill-detail-columns grid grid-cols-2 gap-3">
+              {Number(data.discount || 0) > 0 && <BillField label="Discount:">Rs {data.discount}</BillField>}
+              <BillField label="Taxable Service:">Rs {serviceSubTotal}</BillField>
+              <BillField label="GST ">Rs {serviceGst}</BillField>
+              <BillField label="Total:">Rs {serviceFinalAmount}</BillField>
+              <BillField label="Membership Credit Used:">- Rs {data.membershipCreditUsed}</BillField>
             </div>
           </div>
         </div>
@@ -362,20 +387,20 @@ const AppointmentBills = () => {
                     const gstAmount = item.productDiscountCalculationVersion === 1 ? item.gstAmount : item?.gstAmount || prodGstAmount || 0;
                     return (
                       <tr className="text-black font-semibold">
-                        <td>{item.name}</td>
-                        <td>{item.brand}</td>
-                        <td>Rs.{rate}</td>
-                        {showProductDiscountColumn && <><td>Rs.{item.productOriginalPrice ?? item.price}</td><td>{productRowHasDiscount(item) ? <>{Number(item.productDiscountPercentage) > 0 && <>{Number(Number(item.productDiscountPercentage).toFixed(6))}% </>}(Rs.{item.productRowDiscount || 0})</> : null}</td></>}
-                        <td>Rs.{gstAmount}</td>
-                        <td>{item.quantity}</td>
-                        <td class="">
+                        <td data-label="Product">{item.name}</td>
+                        <td data-label="Brand">{item.brand}</td>
+                        <td data-label="Rate">Rs.{rate}</td>
+                        {showProductDiscountColumn && <><td data-label="Original Rate">Rs.{item.productOriginalPrice ?? item.price}</td><td data-label="Discount">{productRowHasDiscount(item) ? <>{Number(item.productDiscountPercentage) > 0 && <>{Number(Number(item.productDiscountPercentage).toFixed(6))}% </>}(Rs.{item.productRowDiscount || 0})</> : null}</td></>}
+                        <td data-label="GST">Rs.{gstAmount}</td>
+                        <td data-label="Qty">{item.quantity}</td>
+                        <td data-label="Staff" class="">
                           {staffData
                             ?.filter((staff) => staff._id === item.staffId)
                             ?.map((data) => (
                               <span>{data.name}</span>
                             ))}
                         </td>
-                        <td class="text-end">{totalPrice}</td>
+                        <td data-label="Total" class="text-end">{totalPrice}</td>
                       </tr>
                     );
                   })}
@@ -389,22 +414,14 @@ const AppointmentBills = () => {
               <h1 className="text-center text-2xl font-bold bg-black text-white mb-4 p-2">
                 {hasProductDiscount ? 'PRODUCT DISCOUNT' : 'PRODUCT SUMMARY'}
               </h1>
-              <div className="grid grid-cols-2 gap-3">
-                {Number(data.productDiscount || 0) > 0 && <><div className="text-black font-medium">Original products:</div><div className="text-black font-medium text-right">Rs {data.productGrossSubtotal}</div>
-                  <div className="text-black font-medium">Product discounts:</div><div className="text-black font-medium text-right">Rs {data.productDiscount}</div></>}
-                <div className="text-black font-medium">Taxable Products:</div>
-                <div className="text-black font-medium text-right">
-                  Rs {productSubTotal}
-                </div>
-                <div className="text-black font-medium">GST </div>
-                <div className="text-black font-medium text-right">
-                  Rs {productGstTotal}
-                </div>
-
-                <div className="text-black font-medium">Total:</div>
-                <div className="text-black font-medium text-right">
-                  Rs {productTotalPrice}
-                </div>
+              <div className="bill-detail-columns grid grid-cols-2 gap-3">
+                {Number(data.productDiscount || 0) > 0 && <>
+                  <BillField label="Original products:">Rs {data.productGrossSubtotal}</BillField>
+                  <BillField label="Product discounts:">Rs {data.productDiscount}</BillField>
+                </>}
+                <BillField label="Taxable Products:">Rs {productSubTotal}</BillField>
+                <BillField label="GST ">Rs {productGstTotal}</BillField>
+                <BillField label="Total:">Rs {productTotalPrice}</BillField>
               </div>
             </div>
           </div>
@@ -422,7 +439,7 @@ const AppointmentBills = () => {
             </div>
           </div>
           <div className="table-responsive">
-            <table>
+            <table className="bill-payment-table">
               <thead>
                 <tr className="text-black">
                   <th>Payment Options</th>
@@ -469,7 +486,7 @@ const AppointmentBills = () => {
           handlePrint(null, () => contentToPrint.current);
           // handleChange(contentToPrint.current);
         }}
-        className="w-full bg-green-600 text-white my-4"
+        className="bill-print-button w-full bg-green-600 text-white my-4"
       >
         PRINT
       </button>

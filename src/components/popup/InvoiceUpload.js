@@ -32,8 +32,8 @@ const InvoiceUpload = ({ isVisible, onClose, orderId }) => {
 
     try {
       const response = await axios.post(
-        // 'http://localhost:4004/uploadPO',
-        "http://localhost:4004/uploadPOInvoiceImg",
+        // 'https://crm.smartsalon.in/uploadPO',
+        "https://crm.smartsalon.in/uploadPOInvoiceImg",
         formData,
         {
           headers: {
@@ -66,7 +66,7 @@ const InvoiceUpload = ({ isVisible, onClose, orderId }) => {
       url: url,
     };
     const response = await axios.post(
-      "http://localhost:4004/purchaseorder/deletePOInvoiceImg",
+      "https://crm.smartsalon.in/purchaseorder/deletePOInvoiceImg",
       data,
       {
         headers: {
