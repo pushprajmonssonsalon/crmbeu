@@ -33,16 +33,16 @@ const SalonDeatils = () => {
       // });
 
       // if (response.ok) {
-      //http://localhost:4004
+      //https://crm.smartsalon.in
       //   // alert('Image uploaded successfully');
-      // http://localhost:4004ta.name);
+      // https://crm.smartsalon.inta.name);
       // } else {
       //   alert('Failed to upload image');
       // }
       // http://192.168.2.19:4002
-      // http://localhost:4004
+      // https://crm.smartsalon.in
       const response = await axios.post(
-        "http://localhost:4004/upload",
+        "https://crm.smartsalon.in/upload",
         formData,
         {
           headers: {
