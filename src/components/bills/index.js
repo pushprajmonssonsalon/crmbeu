@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { useLocation } from "react-router";
 import { calculateGst, calculateProductGst, formatDateToFull, formatValue, getApiCall, postApiData } from "../../utils/services";
 import { billMembershipDetails } from "../../utils/billMembership";
+import { billCoinPayment, withBillCoinPayment } from "../../utils/billCoinPayments";
 import { useReactToPrint } from "react-to-print";
 import 'jspdf-autotable';
 import salonLogo from "../../images/logo2.png";
@@ -57,6 +58,7 @@ const AppointmentBills = () => {
 
 
   const data = location.state;
+  const coinPayment = billCoinPayment(data);
   const [currentMemberships, setCurrentMemberships] = useState([]);
   const membershipDetails = billMembershipDetails(data, currentMemberships);
   const savedMembership = billMembershipDetails(data);
@@ -90,7 +92,7 @@ const AppointmentBills = () => {
       amount: data?.cashbackUsed || 0,
     },
   ]
-  const paymentMethodsValue = [...data?.paymentMethod, ...otherMethod]?.filter((item) => item.amount > 0);
+  const paymentMethodsValue = withBillCoinPayment(data, [...(data?.paymentMethod || []), ...otherMethod]).filter((item) => item.amount > 0);
 
   // App bookings are charged `appPrice`; the `price` on those same rows is the
   // walk-in rate and must never drive an app receipt. CRM bookings only carry
@@ -437,6 +439,10 @@ const AppointmentBills = () => {
             <div className="text-black font-medium text-right">
               Rs {totalPayableAmount}
             </div>
+            {coinPayment && <>
+              <div className="text-black font-medium">Monsoon Coins Used:</div>
+              <div className="text-black font-medium text-right">{coinPayment.coins != null && `${coinPayment.coins.toFixed(2)} coins — `}Rs {coinPayment.amount.toFixed(2)}</div>
+            </>}
           </div>
           <div className="table-responsive">
             <table className="bill-payment-table">
@@ -451,7 +457,7 @@ const AppointmentBills = () => {
 
                   return (
                     <tr className="text-black font-medium">
-                      <td>{item.name}</td>
+                      <td>{item.name}{item.coins != null && ` (${item.coins.toFixed(2)} coins)`}</td>
                       <td>{item.amount}</td>
                     </tr>
                   );

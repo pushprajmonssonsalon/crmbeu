@@ -4,6 +4,7 @@ import "./invoice.css";
 import { useLocation } from "react-router-dom";
 import { getApiCall } from "../../utils/services";
 import AppointmentBills from '../bills';
+import { billCoinPayment, withBillCoinPayment } from '../../utils/billCoinPayments';
 export default function InvoiceGenerator() {
   const { state } = useLocation();
   return state?.discountCalculationVersion === 2 || state?.productDiscountCalculationVersion === 1 ? <AppointmentBills /> : <LegacyInvoiceGenerator />;
@@ -28,11 +29,12 @@ function LegacyInvoiceGenerator() {
   }, []);
   
   const data = location.state;
+  const coinPayment = billCoinPayment(data);
   
   
   
   const memberShipDataused = data?.membershipCreditUsed;
-  const paymentMethodsValue = data?.paymentMethod;
+  const paymentMethodsValue = withBillCoinPayment(data);
   const currentDate = new Date();
   const formattedDate = currentDate.toDateString();
 
@@ -72,7 +74,6 @@ function LegacyInvoiceGenerator() {
       (resp) => {
         
         setParlorDetails(resp);
-        parlorDetails(resp);
       },
       (error) => {
         
@@ -405,6 +406,7 @@ function LegacyInvoiceGenerator() {
           
           <div class="overflow-view">
             <h1 className="text-lg font-bold text-black text-center my-5">Payment Method:</h1>
+            {coinPayment && <div className="flex justify-between text-black font-medium my-2"><span>Monsoon Coins Used:</span><span>{coinPayment.coins != null && `${coinPayment.coins.toFixed(2)} coins — `}Rs {coinPayment.amount.toFixed(2)}</span></div>}
             <div class="">
               <table>
                 <thead>
@@ -419,7 +421,7 @@ function LegacyInvoiceGenerator() {
                     
                     return (
                       <tr>
-                        <td>{item.name}</td>
+                        <td>{item.name}{item.coins != null && ` (${item.coins.toFixed(2)} coins)`}</td>
                         <td>{item.amount}</td>
                       </tr>
                     );
