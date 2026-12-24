@@ -15,6 +15,7 @@ import NormalSelect from "../../components/customInput/NormalSelect";
 import Loader from "../../components/loader/Loader";
 import { AiOutlineSearch } from "react-icons/ai";
 import { FaShoppingCart } from "react-icons/fa";
+import BulkInventory from "../../components/inventory/BulkInventory";
 const allProductHeading = {
   name: "NAME",
   mrp: "MRP",
@@ -64,6 +65,7 @@ const Inventorydetails = ({ tab }) => {
     name: "",
     brand: "",
     type: "",
+    source: "",
   });
   const [newMyProducts, setNewMyProducts] = useState([]);
   const [totalMyProducts, setTotalMyProducts] = useState(0);
@@ -112,20 +114,24 @@ const Inventorydetails = ({ tab }) => {
   const handleRowschange = (e) => {
     const { value } = e.target;
     setItemsPerPage(+value);
+    setCurrentPage(1);
   };
   const handleRows1change = (e) => {
     const { value } = e.target;
     setItemsPerPage1(+value);
+    setCurrentPage1(1);
   };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     if (tab === 0) {
+      setCurrentPage1(1);
       setAllProductFilters((prev) => ({
         ...prev,
         [name]: value,
       }));
     } else {
+      setCurrentPage(1);
       setMyProductFilters((prev) => ({
         ...prev,
         [name]: value,
@@ -209,6 +215,7 @@ const Inventorydetails = ({ tab }) => {
         brand: "",
         type: "",
         name: "",
+        source: "",
       });
     }
   };
@@ -217,8 +224,6 @@ const Inventorydetails = ({ tab }) => {
   const myproduct = () => {
     const data = {
       includeStockSummary: true,
-      page: currentPage1,
-      limit: itemsPerPage1,
       ...myProductFilters,
     };
     setLoading(true);
@@ -226,7 +231,7 @@ const Inventorydetails = ({ tab }) => {
       `inventory/getSalonProducts/?limit=${itemsPerPage}&page=${currentPage}`,
       data,
       (resp) => {
-        if (resp.products.length > 0) {
+        if (resp?.products?.length > 0) {
           // setMyProductList(resp.products);
           setLoading(false);
 
@@ -249,8 +254,6 @@ const Inventorydetails = ({ tab }) => {
 
   const getAllProducts = () => {
     const data = {
-      page: currentPage,
-      limit: itemsPerPage1,
       ...allProductFilters,
     };
     setLoading(true);
@@ -338,6 +341,13 @@ const Inventorydetails = ({ tab }) => {
   const handleOpen = (id) => {
     setMyProductId(id);
     setShowMyProductPopup(true);
+  };
+
+  const refreshInventory = () => {
+    setCurrentPage(1);
+    setIsChanged(value => !value);
+    setShowMyProductPopup(false);
+    setMyProductId("");
   };
 
   const handleExport = () => {
@@ -473,6 +483,12 @@ const Inventorydetails = ({ tab }) => {
             </button>
           )}
         </div>
+        {tab === 1 && <label className="mb-5 flex flex-wrap items-center gap-3 text-sm text-gray-900">Inventory group
+          <select aria-label="Inventory group" name="source" value={myProductFilters.source} onChange={handleChange} className="rounded-xl border border-primaryGray bg-white px-3 py-2">
+            <option value="">All inventory</option><option value="Catalogue">Catalogue products</option><option value="Others">Others</option>
+          </select>
+        </label>}
+        {tab === 1 && <BulkInventory onChanged={refreshInventory} />}
         {loading ? (
           <div className="flex items-center justify-center h-[60vh]">
             <Loader />
@@ -516,6 +532,7 @@ const Inventorydetails = ({ tab }) => {
           data={getSalonProducts.find((item) => item._id === allProductId)}
           isVisible={showInventryModel}
           onClose={() => setShowInventryModel(false)}
+          onAdded={() => setIsChanged(value => !value)}
         />
 
         <OrderPopup
