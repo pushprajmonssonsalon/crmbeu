@@ -1,0 +1,29 @@
+[
+  {
+    "name": "Ultra Hydrating and Softening Manicure and Pedicure Kit",
+    "brand": "Skinconyc",
+    "type": "Retail",
+    "itemId": 6,
+    "catalogueId": "65bb6aee3321d0dd22c5d31e",
+    "size": "",
+    "mrp": 650
+  },
+  {
+    "name": "Soothing and Refreshing Manicure and Pedicure Kit",
+    "brand": "Skinconyc",
+    "type": "Retail",
+    "itemId": 7,
+    "catalogueId": "65bb6aef3321d0dd22c5d322",
+    "size": "",
+    "mrp": ""
+  },
+  {
+    "name": "Purete Marine Ritual",
+    "brand": "Thalgo",
+    "type": "Professional",
+    "itemId": 145,
+    "catalogueId": "6631d5797c74c398b25fb233",
+    "size": 50,
+    "mrp": 1208
+  }
+]

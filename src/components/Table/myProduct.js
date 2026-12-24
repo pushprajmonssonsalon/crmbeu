@@ -20,12 +20,12 @@ const MyProductTable = ({data,handleOpen,setIsChanged,isChanged}) => {
       data,
       (resp)=>{
         toast.success("Successfully deleted!!")
+        setIsChanged(value => !value)
       },
       (error)=>{
         toast.error("Something Went Wrong!!")
       }
     )
-    setIsChanged(!isChanged)
   }
     return (
         <>
@@ -41,6 +41,7 @@ const MyProductTable = ({data,handleOpen,setIsChanged,isChanged}) => {
                       <th className='border-0 border-b bg-white border-lightGray font-normal text-gray2 text-sm'>REMAINING</th>
                       <th className='border-0 border-b bg-white border-lightGray font-normal text-gray2 text-sm'>PRICE (REMAINING VALUE)</th>
                       <th className='border-0 border-b bg-white border-lightGray font-normal text-gray2 text-sm'>BRAND</th>
+                      <th className='border-0 border-b bg-white border-lightGray font-normal text-gray2 text-sm'>GROUP</th>
                       <th className='border-0 border-b bg-white border-lightGray font-normal text-gray2 text-sm'>ACTION</th>
                     </tr>
                   </thead>
@@ -61,6 +62,7 @@ const MyProductTable = ({data,handleOpen,setIsChanged,isChanged}) => {
                         <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm'>{amount(balance?.remaining ?? (professional ? product.totalSize : product.stockQuantity), balance?.unit || (professional ? product.unit || 'ml' : 'units'))}</td>
                         <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm' title={priceHint}>{currency(balance?.remainingValue)}</td>
                         <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm'>{item.products.brand}</td>
+                        <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm'>{product.inventorySource || "—"}</td>
                         <td className='border-0 border-b bg-white border-lightGray font-normal text-ternaryGray text-sm'>
                           <div className='flex gap-2 items-center'>
                           <GiCancel className="text-red-600 text-xl cursor-pointer" onClick={()=>handleDelete(item.products._id)}/>
