@@ -32,10 +32,23 @@ export const validateConsumption = (services, products) => {
   return "";
 };
 
+// Units counted one by one (kits, packs, pieces) rather than measured in ml/gm.
+export const isCountUnit = (unit) =>
+  /^(pcs?|pieces?|units?|nos|packs?|kits?|box(es)?|sets?|sachets?|treatments?)$/i.test(String(unit || "").trim());
+
 export const quantityChoices = (unit) =>
-  /^(pcs?|pieces?|units?)$/i.test(unit || "")
+  isCountUnit(unit)
     ? [1, 2, 3, 4, 5, 10, 15, 20]
     : [5, 10, 15, 20, 30, 45, 60, 75, 90, 100, 120, 150, 200, 250, 500];
+
+// Amount pre-filled when a product is added to a service: one piece for
+// countable units, otherwise 15 (or the largest preset that is in stock).
+export const defaultQuantity = (unit, available) => {
+  const stock = Number(available) || 0;
+  if (isCountUnit(unit)) return stock >= 1 ? 1 : "";
+  const presets = quantityChoices(unit);
+  return presets.includes(15) && stock >= 15 ? 15 : presets.find((q) => q <= stock) || "";
+};
 
 // Existing allocations have already been deducted from live inventory. Make
 // only that booking's allocation available again when validating its edit.

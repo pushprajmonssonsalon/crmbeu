@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import Select from "react-select";
-import { quantityChoices } from "../../utils/productConsumption";
+import { defaultQuantity } from "../../utils/productConsumption";
 
 const ServiceConsumption = ({ serviceName, rows = [], products, loading, error, onRetry, onChange, autoOpen, disabled, compact = false, quantityMultiplier = 1 }) => {
   const searchRef = useRef(null);
@@ -18,10 +18,7 @@ const ServiceConsumption = ({ serviceName, rows = [], products, loading, error, 
     if (!option) return;
     const product = option.product;
     const unit = product.unit || "ml";
-    const presets = quantityChoices(unit);
-    const sizeUsed = presets.includes(15) && Number(product.totalSize) >= 15 ? 15
-      : presets.find((q) => q <= Number(product.totalSize)) || "";
-    onChange([...rows, { itemId: product.itemId, name: product.name, unit, sizeUsed }]);
+    onChange([...rows, { itemId: product.itemId, name: product.name, unit, sizeUsed: defaultQuantity(unit, product.totalSize) }]);
   };
   return (
     <div className={compact ? "mt-2 rounded-lg border border-lightGray bg-gray-50 p-3 text-left text-gray2" : "my-3 rounded-xl border border-purple-200 bg-white p-4 text-left text-gray-900"}>
