@@ -5,6 +5,7 @@ import Advances from '../advances/Advances';
 import ActiveMembers from '../activeMembers/ActiveMembers';
 import ActiveMembership from './ActiveMembership';
 import AdvanceTab from '../advances/AdvanceTab';
+import ExpiryMessages from './ExpiryMessages';
 
 const Members = () => {
     const [activeTab, setActiveTab] = useState(0);
@@ -36,6 +37,12 @@ const Members = () => {
       
         name:'Advance',
         component:<AdvanceTab  />
+  
+      },
+      {
+      
+        name:'Expiry Messages',
+        component:<ExpiryMessages />
   
       },
      
