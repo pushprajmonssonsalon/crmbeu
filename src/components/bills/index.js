@@ -133,10 +133,10 @@ const AppointmentBills = () => {
   const serviceTaxable = checkZero(data?.serviceSubTotal, serviceTotal - parseFloat(serviceDiscount || 0));
   const { baseAmount, finalAmount, gstAmount } = calculateGst(serviceTaxable, data?.appointmentDate)
   // An app booking was charged `total`: appPrice plus each service's own GST
-  // rate, floored at booking time. Re-deriving that from the CRM's
-  // date/localStorage GST rules would print a figure the customer was never
-  // charged, so use the stored amount and let GST absorb the sub-rupee
-  // flooring - exactly what the WhatsApp invoice does.
+  // rate. Older bookings were also floored to the rupee, so re-deriving that
+  // from the CRM's date/localStorage GST rules could print a figure the customer
+  // was never charged; use the stored amount and let GST absorb the difference -
+  // exactly what the WhatsApp invoice does.
   // Products are backed out first so their value cannot land in the service GST
   // line, where it would also be double counted against productGst below. The
   // app cannot sell products, so this is normally a no-op.
@@ -187,7 +187,10 @@ const AppointmentBills = () => {
   //   (productTotalPrice - Math.ceil(productTotalPrice / 1.05)) +
   //   (serviceTaxable - Math.ceil(serviceTaxable / 1.05));
   // console.log(serviceFinalAmount,productFinalPayable,"total")
-  const totalPayableAmount = Math.round(serviceFinalAmount + productFinalPayable)
+  // App bookings are charged to the paisa; CRM bills to the whole rupee.
+  const totalPayableAmount = isAppBooking
+    ? formatValue(serviceFinalAmount + productFinalPayable)
+    : Math.round(serviceFinalAmount + productFinalPayable)
 
 
   const handlePrint = useReactToPrint({
